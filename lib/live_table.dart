@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'design.dart';
-import 'games.dart';
+import 'card_table.dart';
+import 'table_celebration.dart';
+import 'table_music.dart';
 import 'room_api.dart';
 import 'playing_card.dart';
 
@@ -31,8 +33,13 @@ class LiveTable extends StatefulWidget {
 class _LiveTableState extends State<LiveTable> {
   Seat? seat;
   Json? room;
-  Timer? timer;
-  bool busy = false, polling = false, canLeave = false, asking = false;
+  late final TableMusic music = TableMusic()..addListener(_musicChanged);
+  int? celebratingDeal;
+  void _musicChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool busy = false, canLeave = false, asking = false;
   String? error;
   @override
   void initState() {
@@ -42,7 +49,7 @@ class _LiveTableState extends State<LiveTable> {
 
   @override
   void dispose() {
-    timer?.cancel();
+    music.dispose();
     super.dispose();
   }
 
@@ -59,7 +66,8 @@ class _LiveTableState extends State<LiveTable> {
       result.seat.save();
       seat = result.seat;
       room = result.room;
-      timer = Timer.periodic(const Duration(milliseconds: 800), (_) => _poll());
+      music.start();
+      unawaited(_listen(result.seat));
     } on RoomError catch (e) {
       if (e.status == 403 || e.status == 404) widget.restoring?.forget();
       error = e.message;
@@ -73,6 +81,15 @@ class _LiveTableState extends State<LiveTable> {
       return;
     if (value['revision'] != room!['revision'] || error != null)
       setState(() {
+        final match = value['match'];
+        if (match?['over'] == true &&
+            room?['match']?['over'] != true &&
+            (match['result']?['winners'] as List?)?.contains(value['seat']) ==
+                true) {
+          celebratingDeal = value['deal'];
+        } else if (match?['over'] != true) {
+          celebratingDeal = null;
+        }
         room = value;
         error = null;
       });
@@ -81,7 +98,7 @@ class _LiveTableState extends State<LiveTable> {
   void _problem(RoomError e) {
     if (!mounted) return;
     if (e.status == 403 || e.status == 404) {
-      timer?.cancel();
+      music.stop();
       seat?.forget();
       setState(() {
         room = null;
@@ -92,16 +109,21 @@ class _LiveTableState extends State<LiveTable> {
       setState(() => error = e.message);
   }
 
-  Future<void> _poll() async {
-    final current = seat;
-    if (polling || busy || current == null || !mounted) return;
-    polling = true;
-    try {
-      _accept(await RoomApi.read(current));
-    } on RoomError catch (e) {
-      _problem(e);
-    } finally {
-      polling = false;
+  Future<void> _listen(Seat current) async {
+    while (mounted && seat == current && room != null && !canLeave) {
+      final revision = room!['revision'] as int;
+      try {
+        final next = await RoomApi.watch(current, revision);
+        if (!mounted || seat != current || canLeave) return;
+        _accept(next);
+        // Older servers return immediately. Keep their fallback polling paced.
+        if (next['revision'] == revision)
+          await Future<void>.delayed(const Duration(milliseconds: 320));
+      } on RoomError catch (e) {
+        if (!mounted || seat != current || canLeave) return;
+        _problem(e);
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
     }
   }
 
@@ -164,7 +186,7 @@ class _LiveTableState extends State<LiveTable> {
       s.forget();
     }
     if (!mounted) return;
-    timer?.cancel();
+    music.stop();
     setState(() => canLeave = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) Navigator.of(context).pop();
@@ -211,6 +233,7 @@ class _LiveTableState extends State<LiveTable> {
   @override
   Widget build(BuildContext context) {
     final r = room;
+    final musicLabel = music.playing ? 'Mute table music' : 'Play table music';
     return PopScope(
       canPop: canLeave || r == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -226,8 +249,24 @@ class _LiveTableState extends State<LiveTable> {
             onPressed: busy ? null : _exit,
             icon: const Icon(Icons.arrow_back),
           ),
-          title: const Brand(small: true),
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Brand(small: true),
+          ),
           actions: [
+            if (r != null && music.supported)
+              Tooltip(
+                message: musicLabel,
+                excludeFromSemantics: true,
+                child: IconButton(
+                  onPressed: music.toggle,
+                  icon: Icon(
+                    music.playing ? Icons.music_note : Icons.music_off,
+                    semanticLabel: musicLabel,
+                  ),
+                ),
+              ),
             if (r != null)
               TextButton.icon(
                 onPressed: _rules,
@@ -236,93 +275,113 @@ class _LiveTableState extends State<LiveTable> {
               ),
           ],
         ),
-        body: SafeArea(
-          child: r == null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: busy
-                          ? [
-                              const CircularProgressIndicator(),
-                              const SizedBox(height: 16),
-                              const Text('Opening your table…'),
-                            ]
-                          : [
-                              Text(
-                                error ?? 'Table closed',
-                                textAlign: TextAlign.center,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: SafeArea(
+                child: r == null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: busy
+                                ? [
+                                    const CircularProgressIndicator(),
+                                    const SizedBox(height: 16),
+                                    const Text('Opening your table…'),
+                                  ]
+                                : [
+                                    Text(
+                                      error ?? 'Table closed',
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    LobbyButton(
+                                      'Try again',
+                                      Icons.refresh,
+                                      _connect,
+                                    ),
+                                    TextButton(
+                                      onPressed: _exit,
+                                      child: const Text('Back to lobby'),
+                                    ),
+                                  ],
+                          ),
+                        ),
+                      )
+                    : SingleChildScrollView(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1000),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                18,
+                                12,
+                                18,
+                                36,
                               ),
-                              const SizedBox(height: 16),
-                              LobbyButton('Try again', Icons.refresh, _connect),
-                              TextButton(
-                                onPressed: _exit,
-                                child: const Text('Back to lobby'),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (error != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: Text(
+                                        error!,
+                                        style: const TextStyle(color: berry),
+                                      ),
+                                    ),
+                                  Semantics(
+                                    header: true,
+                                    headingLevel: 1,
+                                    child: Text(r['title'], style: display(38)),
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    [
+                                      if (r['solo'] == true)
+                                        'Solo table'
+                                      else
+                                        'Private room ' + r['code'],
+                                      if (r['deal'] > 0) 'Deal ${r['deal']}',
+                                    ].join('  ·  '),
+                                    style: const TextStyle(color: muted),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  if (r['match'] == null)
+                                    ..._waiting(r)
+                                  else
+                                    ..._playing(r, r['match'] as Json),
+                                ],
                               ),
-                            ],
-                    ),
-                  ),
-                )
-              : SingleChildScrollView(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 900),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (error != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Text(
-                                  error!,
-                                  style: const TextStyle(color: berry),
-                                ),
-                              ),
-                            Semantics(
-                              header: true,
-                              headingLevel: 1,
-                              child: Text(r['title'], style: display(38)),
                             ),
-                            const SizedBox(height: 5),
-                            Text(
-                              r['solo'] == true
-                                  ? 'Solo table · Computer opponents'
-                                  : 'Private room ' + r['code'],
-                              style: const TextStyle(color: muted),
-                            ),
-                            const SizedBox(height: 18),
-                            if (r['match'] == null)
-                              ..._waiting(r)
-                            else
-                              ..._playing(r, r['match'] as Json),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
+              ),
+            ),
+            if (r != null &&
+                celebratingDeal != null &&
+                celebratingDeal == r['deal'] &&
+                !MediaQuery.disableAnimationsOf(context))
+              Positioned.fill(
+                child: TableCelebration(key: ValueKey(celebratingDeal)),
+              ),
+          ],
         ),
       ),
     );
   }
 
   List<Widget> _waiting(Json r) {
-    final members = objects(r['members']),
-        team = r['team'] == true,
-        me = r['seat'] as int;
+    final team = r['team'] == true;
     return [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: SizedBox(
-          height: 125,
-          child: Image.asset(
-            games.firstWhere((g) => g.slug == r['game']).cover,
-            fit: BoxFit.cover,
-          ),
-        ),
+      CardTable(
+        r,
+        onSit: team && !busy ? (i) => _send('sit', {'seat': i}) : null,
       ),
       const SizedBox(height: 20),
       Text('Invite your toli', style: display(27)),
@@ -357,39 +416,12 @@ class _LiveTableState extends State<LiveTable> {
           ),
         ],
       ),
-      const Divider(height: 28),
-      Text('Seats', style: display(24)),
-      for (final i in (team ? List<int>.generate(r['capacity'], (i) => i) : members.map((p) => p['seat'] as int)))
-        Builder(
-          builder: (c) {
-            final m = members.where((p) => p['seat'] == i).firstOrNull;
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(
-                backgroundColor: i.isEven
-                    ? const Color(0xfff4dca9)
-                    : const Color(0xffe4d2e0),
-                child: Icon(
-                  m == null ? Icons.event_seat_outlined : Icons.person_outline,
-                  color: plum,
-                ),
-              ),
-              title: Text(
-                m == null ? 'Open seat' : m['name'] + (me == i ? ' (you)' : ''),
-              ),
-              subtitle: team
-                  ? Text(i.isEven ? 'Gold team' : 'Plum team')
-                  : null,
-              trailing: m == null
-                  ? TextButton(
-                      onPressed: busy ? null : () => _send('sit', {'seat': i}),
-                      child: const Text('Sit here'),
-                    )
-                  : m['host'] == true
-                  ? const Text('Host')
-                  : null,
-            );
-          },
+      if (team)
+        const Padding(
+          padding: EdgeInsets.only(top: 8),
+          child: Text(
+            'Tap an open seat to move. Partners sit opposite each other.',
+          ),
         ),
       const SizedBox(height: 10),
       Text(
@@ -429,117 +461,132 @@ class _LiveTableState extends State<LiveTable> {
         if (a['card'] != null) a['card']: a['id'],
     };
     final other = actions.where((a) => a['card'] == null);
-    final board = objects(m['table']), revealed = objects(m['revealed']);
+    final won = (m['result']?['winners'] as List?)?.contains(me) == true;
+    final revealed = objects(m['revealed']);
     return [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final (i, p) in players.indexed)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              decoration: BoxDecoration(
-                color: !over && i == turn ? plum : Colors.white,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: line),
-              ),
-              child: Text(
-                [
-                  p['name'] + (i == me ? ' (you)' : ''),
-                  if (p['team'] != null) p['team'],
-                  p['count'].toString() + ' cards',
-                  if (p['status'] != '') p['status'],
-                ].join(' · '),
-                style: TextStyle(
-                  color: !over && i == turn ? paper : ink,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-        ],
-      ),
+      CardTable(r),
       const SizedBox(height: 14),
       Container(
         decoration: BoxDecoration(
-          color: plum,
-          borderRadius: BorderRadius.circular(16),
+          color: won ? const Color(0xffffefd3) : const Color(0xffefece5),
+          borderRadius: BorderRadius.circular(14),
         ),
-        padding: const EdgeInsets.all(18),
-        child: Column(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              over
-                  ? m['result']['title']
-                  : turn == me
-                  ? 'Your turn'
-                  : players[turn]['name'] + '’s turn',
-              style: display(28, color: paper),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              over ? m['result']['details'] : m['prompt'],
-              style: const TextStyle(color: paper, fontSize: 16, height: 1.4),
-            ),
-            if (m['info'] != '')
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  m['info'],
-                  style: const TextStyle(
-                    color: saffron,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                won
+                    ? Icons.emoji_events_rounded
+                    : over
+                    ? Icons.flag_outlined
+                    : turn == me
+                    ? Icons.touch_app_outlined
+                    : Icons.hourglass_empty,
+                size: 23,
+                color: berry,
               ),
-            if (board.isNotEmpty || revealed.isNotEmpty) ...[
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final item in [...board, ...revealed])
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        PlayingCard(item['card'], small: true),
-                        const SizedBox(height: 3),
-                        Text(
-                          item['label'],
-                          style: const TextStyle(color: paper, fontSize: 12),
-                        ),
-                      ],
+                  Text(
+                    over
+                        ? (won ? 'You won!' : m['result']['title'])
+                        : turn == me
+                        ? 'Your turn'
+                        : players[turn]['name'] + '’s turn',
+                    style: display(23),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    over
+                        ? [
+                            if (won) m['result']['title'],
+                            m['result']['details'],
+                          ].join(' · ')
+                        : m['prompt'],
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.35,
+                      color: ink,
                     ),
+                  ),
                 ],
               ),
-            ],
+            ),
           ],
         ),
       ),
+      if (over && revealed.isNotEmpty)
+        ExpansionTile(
+          title: const Text('Revealed hands'),
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final c in revealed)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PlayingCard(c['card'], small: true),
+                      Text(c['label'], style: const TextStyle(fontSize: 12)),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
       if (!over) ...[
         const SizedBox(height: 20),
         Text('Your hand', style: display(25)),
         const SizedBox(height: 8),
-        if (m['blind'] == true)
+        if (m['blind'] == true) ...[
+          const Row(
+            children: [
+              CardBack(),
+              SizedBox(width: 5),
+              CardBack(),
+              SizedBox(width: 5),
+              CardBack(),
+            ],
+          ),
+          const SizedBox(height: 6),
           const Text(
             'Your three cards are face down. You can play blind or look on your turn.',
-          )
-        else if (cards.isEmpty)
+          ),
+        ] else if (cards.isEmpty)
           const Text('You have played all your cards.')
         else
-          Wrap(
-            spacing: 6,
-            runSpacing: 7,
-            children: [
-              for (final card in cards)
-                PlayingCard(
-                  card,
-                  onTap: !busy && playable.containsKey(card)
-                      ? () => _send('move', {'action': playable[card]})
-                      : null,
-                  dim: playable.isNotEmpty && !playable.containsKey(card),
-                ),
-            ],
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xfff1ede4),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: line),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 7,
+                children: [
+                  for (final card in cards)
+                    PlayingCard(
+                      card,
+                      onTap: !busy && playable.containsKey(card)
+                          ? () => _send('move', {'action': playable[card]})
+                          : null,
+                      dim: playable.isNotEmpty && !playable.containsKey(card),
+                    ),
+                ],
+              ),
+            ),
           ),
         if (other.isNotEmpty) ...[
           const SizedBox(height: 14),

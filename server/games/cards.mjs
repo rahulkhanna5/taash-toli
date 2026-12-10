@@ -47,10 +47,10 @@ export function note(s, message) {
   s.log.push(message);
   if (s.log.length > 8) s.log.shift();
 }
-export function finish(s, title, details) {
+export function finish(s, title, details, winners = []) {
   s.over = true;
   s.prompt = title;
-  s.result = { title, details };
+  s.result = { title, details, winners };
 }
 export function teamName(s, t) {
   return s.names.filter((_, i) => i % 2 === t).join(" & ");
@@ -65,6 +65,7 @@ export function teamResult(s, points, unit = "points", tiesTo = null) {
     s,
     winner === null ? "The teams tied" : teamName(s, winner) + " win",
     detail,
+    bySeat(s, (i) => i).filter((i) => i % 2 === winner),
   );
 }
 export function individualResult(s, scores, unit = "points") {
@@ -76,6 +77,7 @@ export function individualResult(s, scores, unit = "points") {
     s.names
       .map((name, i) => name + " · " + scores[i] + " " + unit)
       .join("  /  "),
+    bySeat(s, (i) => i).filter((i) => scores[i] === best && winners.length < s.n),
   );
 }
 export function winningPlay(trick, trump, order = ranks) {
@@ -87,5 +89,5 @@ export function winningPlay(trick, trump, order = ranks) {
   );
 }
 export function tableCards(s, trick) {
-  s.table = trick.map((p) => ({ card: p.card, label: s.names[p.seat] }));
+  s.table = trick.map((p) => ({ card: p.card, label: s.names[p.seat], seat: p.seat }));
 }

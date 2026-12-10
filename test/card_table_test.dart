@@ -1,0 +1,82 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taash_toli/card_table.dart';
+
+void main() {
+  testWidgets(
+    'nine seats fit a small phone and the viewer sits below the dealer',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final players = List.generate(
+        9,
+        (i) => {'name': 'Player $i', 'count': 2, 'status': ''},
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CardTable({
+              'capacity': 9,
+              'deal': 1,
+              'seat': 3,
+              'members': [],
+              'game': 'poker',
+              'team': false,
+              'match': {
+                'players': players,
+                'turn': 0,
+                'dealer': 7,
+                'over': false,
+                'phase': 'Flop',
+                'info': 'Pot: 8 points',
+                'table': [
+                  for (final c in ['KH', '8D', '2C'])
+                    {'card': c, 'label': 'Community'},
+                ],
+              },
+            }),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('FLOP'), findsOneWidget);
+      final own = tester.getCenter(find.text('You · Player'));
+      final other = tester.getCenter(find.text('Player 7'));
+      expect(own.dy, greaterThan(other.dy));
+      expect(own.dx, closeTo(160, 5));
+      for (var i = 0; i < 9; i++) {
+        final bounds = tester.getRect(
+          find.text(i == 3 ? 'You · Player' : 'Player $i'),
+        );
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(320));
+      }
+    },
+  );
+
+  testWidgets('a partner can take an open seat directly at the felt', (
+    tester,
+  ) async {
+    int? chosen;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CardTable({
+            'capacity': 4,
+            'deal': 0,
+            'seat': 0,
+            'members': [
+              {'seat': 0, 'name': 'Mango'},
+            ],
+            'team': true,
+            'game': 'court-piece',
+          }, onSit: (i) => chosen = i),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open seat').at(1));
+    expect(chosen, 2);
+  });
+}

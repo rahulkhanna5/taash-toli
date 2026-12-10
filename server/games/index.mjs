@@ -155,6 +155,7 @@ export function publicMatch(s, seat) {
   return {
     over: s.over,
     phase: s.phase,
+    dealer: s.dealer,
     prompt: s.prompt,
     turn: s.turn,
     hand: blind ? [] : s.hands[seat],

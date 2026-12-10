@@ -121,6 +121,7 @@ function declare(s, i, groups) {
     s,
     s.names[i] + " declares!",
     "All 13 cards form valid groups, including a pure run and a second sequence.",
+    [i],
   );
 }
 export function rummyOptions(s) {

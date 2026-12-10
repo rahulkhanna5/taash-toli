@@ -14,6 +14,7 @@ const types = {
   ".webp": "image/webp",
   ".png": "image/png",
   ".ttf": "font/ttf",
+  ".wav": "audio/wav",
   ".otf": "font/otf",
   ".css": "text/css",
   ".map": "application/json",
@@ -66,8 +67,14 @@ export function createServer(config = {}) {
           return json(res, 201, rooms.create(data.game, data.solo === true));
         if (method === "POST" && cmd === "join")
           return json(res, 200, rooms.join(id));
-        if (method === "GET" && id && !cmd)
-          return json(res, 200, rooms.read(id, token));
+        if (method === "GET" && id && !cmd) {
+          if (!url.searchParams.has("after")) return json(res, 200, rooms.read(id, token));
+          const abort = new AbortController();
+          res.once("close", () => abort.abort());
+          const snapshot = await rooms.watch(id, token, Number(url.searchParams.get("after")), abort.signal);
+          if (!res.destroyed) json(res, 200, snapshot);
+          return;
+        }
         if (method === "POST" && id && cmd)
           return json(res, 200, rooms.update(id, token, cmd, data));
         return json(res, 405, { error: "Unsupported method." });

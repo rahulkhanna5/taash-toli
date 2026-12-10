@@ -133,3 +133,16 @@ test("Teen Patti keeps blind hands hidden even from their own seat", () => {
   assert.equal(publicMatch(s, i).hand.length, 3);
   assert.deepEqual(publicMatch(s, (i + 1) % 3).hand, []);
 });
+
+test("winner seats distinguish a winning partnership, individual winners, and a draw", async () => {
+  const {teamResult, individualResult, finish} = await import("../games/cards.mjs");
+  const sample = {n: 4, names: ["A","B","C","D"]};
+  teamResult(sample, [3,5]);
+  assert.deepEqual(sample.result.winners,[1,3]);
+  teamResult(sample, [2,2]);
+  assert.deepEqual(sample.result.winners,[]);
+  individualResult(sample, [4,0,4,1]);
+  assert.deepEqual(sample.result.winners,[0,2]);
+  finish(sample, "Drawn deal","Stock exhausted");
+  assert.deepEqual(sample.result.winners,[]);
+});

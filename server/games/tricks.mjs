@@ -152,6 +152,7 @@ function scoreDeal(s) {
         " of their " +
         s.highBid +
         " bid.",
+      bySeat(s, (i) => i).filter((i) => i % 2 === (made ? t : 1 - t)),
     );
     return;
   }

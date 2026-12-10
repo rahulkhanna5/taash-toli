@@ -89,6 +89,8 @@ class RoomApi {
   static Future<TableConnection> resume(Seat s) async =>
       TableConnection(s, await read(s));
   static Future<Json> read(Seat s) => _request('/' + s.code, seat: s);
+  static Future<Json> watch(Seat s, int revision) =>
+      _request('/' + s.code + '?after=' + revision.toString(), seat: s);
   static Future<Json> send(
     Seat s,
     String command,

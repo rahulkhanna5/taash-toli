@@ -106,3 +106,26 @@ test("partners may sit opposite, host starts with bots, and codes grant no acces
   );
   assert.equal(r.read(c, h.token).revision, hostTurn.revision);
 });
+
+test("a waiting seat receives the next room change with its own private hand", async (t) => {
+  const r = roomService();
+  t.after(r.close);
+  const host = r.create("poker"), code = host.room.code, signal = new AbortController().signal;
+  const joined = r.watch(code, host.token, host.room.revision, signal);
+  const guest = r.join(code);
+  assert.equal((await joined).members.length, 2);
+  const guestDeal = r.watch(code, guest.token, guest.room.revision, signal);
+  const hostDeal = r.update(code, host.token, "start", {revision: guest.room.revision});
+  const peer = await guestDeal;
+  assert.equal(peer.revision, hostDeal.revision);
+  assert.equal(peer.seat, 1);
+  assert.deepEqual(peer.match.hand, r.read(code, guest.token).match.hand);
+  assert.ok(!peer.match.hand.some(card => hostDeal.match.hand.includes(card)));
+  const departed = r.watch(code, host.token, peer.revision, signal);
+  r.update(code, host.token, "leave", {});
+  await assert.rejects(departed, {status:403});
+  const cancelled = new AbortController();
+  const request = r.watch(code, guest.token, r.read(code, guest.token).revision, cancelled.signal);
+  cancelled.abort();
+  assert.equal(await request, undefined);
+});

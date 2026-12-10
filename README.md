@@ -2,6 +2,8 @@
 
 Play ten card games in a responsive Flutter web lobby. Choose **Play solo** for a table with computer players, or **Create a room** and share the six-letter code or invite link. Friends can join from their own phones. At partnership tables, choose opposite seats before the host deals.
 
+At the table you sit at the bottom, with other players around the felt. The gold marker shows whose turn it is. Played cards appear in the center, and you tap cards in your hand to play. The music button controls the quiet plucked-string loop and remembers your preference. Winners see paper poppers and fireworks once per deal. Players who prefer reduced motion see the win message and trophy.
+
 The library includes Teen Patti, Poker (Texas Hold’em), Pabi (Bhabhi), Dehla Pakad, Call Break, Indian Rummy, Twenty-Nine, Seep, Court Piece and Teen Do Panch. Each match lasts one deal and uses points. Open **Rules** at a table to see its house rules, including bidding, trump, scoring and tie-breakers.
 
 ## Run the complete build

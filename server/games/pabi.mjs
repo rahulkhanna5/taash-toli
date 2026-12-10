@@ -74,6 +74,7 @@ export function pabiMove(s, id) {
           : "Everyone is out!",
         "Finish order: " +
           [...s.out, ...left].map((i) => s.names[i]).join(", "),
+        left.length ? [...s.out] : [],
       );
       return;
     }

@@ -52,6 +52,7 @@ export function roomService({
   function remove(r) {
     clearTimeout(r.timer);
     rooms.delete(r.code);
+    changed(r);
   }
   function members(r) {
     return r.members.filter(Boolean);
@@ -113,10 +114,35 @@ export function roomService({
           details: "The host can deal again.",
         };
       }
-      r.revision++;
+      changed(r);
       schedule(r);
     }, wait || botDelay);
     r.timer.unref?.();
+  }
+  function changed(r) {
+    r.revision++;
+    for (const notify of r.watchers) notify();
+  }
+  // Each waiting request belongs to an authenticated seat. Only that seat's
+  // filtered snapshot is returned, even when several players wake together.
+  async function watch(id, token, after, signal) {
+    const r = getRoom(id);
+    auth(r, token);
+    if (r.revision === after && !signal.aborted) {
+      if (r.watchers.size >= 32) fail(429, "Too many open table views.");
+      await new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", done);
+          r.watchers.delete(done);
+          resolve();
+        };
+        const timer = setTimeout(done, 5000);
+        r.watchers.add(done);
+        signal.addEventListener("abort", done, { once: true });
+      });
+    }
+    if (!signal.aborted) return read(id, token);
   }
   function credentials(r, m) {
     return { token: m.token, room: view(r, m) };
@@ -142,6 +168,7 @@ export function roomService({
         deal: 0,
         match: null,
         revision: 1,
+        watchers: new Set(),
         active: now(),
       };
     if (solo) launch(r);
@@ -162,7 +189,7 @@ export function roomService({
     if (members(r).some((u) => u.name === m.name))
       m.name = names.find((name) => !members(r).some((u) => u.name === name));
     r.members[seat] = m;
-    r.revision++;
+    changed(r);
     r.active = now();
     return credentials(r, m);
   }
@@ -185,7 +212,7 @@ export function roomService({
       else {
         if (r.host === token) r.host = members(r)[0].token;
         if (r.match) r.match.names[m.seat] = m.name + " Bot";
-        r.revision++;
+        changed(r);
         schedule(r);
       }
       return { left: true };
@@ -223,7 +250,7 @@ export function roomService({
         fail(400, "Choose one of the available moves.");
       }
     } else fail(404, "Unknown table action.");
-    r.revision++;
+    changed(r);
     schedule(r);
     return view(r, m);
   }
@@ -236,6 +263,7 @@ export function roomService({
     create,
     join,
     read,
+    watch,
     update,
     close() {
       clearInterval(sweep);

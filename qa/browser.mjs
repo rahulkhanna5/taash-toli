@@ -114,6 +114,12 @@ async function checkDeal(slug, live = false) {
         .getByText("Your hand", { exact: false })
         .first()
         .waitFor({ state: "attached" });
+      if (slug === "poker") {
+        const mute = button(guest, "Mute table music");
+        if (!(await mute.count())) await button(guest, "Play table music").click();
+        await mute.click();
+        await button(guest, "Play table music").waitFor();
+      }
       const before = await read(players[1]);
       const resumed = guest.waitForResponse(
         (r) => r.url() === origin + roomPath && r.request().method() === "GET",
@@ -121,6 +127,11 @@ async function checkDeal(slug, live = false) {
       await guest.reload();
       const restored = await (await resumed).json();
       assert.equal(restored.seat, before.seat);
+      if (slug === "poker") {
+        await button(guest, "Play table music").waitFor();
+        await button(guest, "Play table music").click();
+        await button(guest, "Mute table music").waitFor();
+      }
       assert.deepEqual(restored.match.hand, before.match.hand);
       await guest
         .getByText("Your hand", { exact: false })

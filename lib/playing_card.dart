@@ -55,31 +55,39 @@ class PlayingCard extends StatelessWidget {
               child: SizedBox(
                 width: w,
                 height: h,
-                child: Padding(
-                  padding: const EdgeInsets.all(5),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          rank,
-                          style: display(small ? 20 : 26, color: color),
-                        ),
-                        if (card[0] != 'X')
-                          SizedBox(
-                            width: small ? 14 : 19,
-                            height: small ? 14 : 19,
-                            child: CustomPaint(painter: _Suit(card[1], color)),
-                          ),
-                        if (card[0] == 'X')
-                          Text(
-                            'Joker',
-                            style: TextStyle(fontSize: 11, color: color),
-                          ),
-                      ],
+                child: Stack(
+                  children: [
+                    Positioned(
+                      top: 3,
+                      left: 5,
+                      child: Text(
+                        rank,
+                        style: display(small ? 14 : 17, color: color),
+                      ),
                     ),
-                  ),
+                    Center(
+                      child: card[0] == 'X'
+                          ? Text('★', style: display(24, color: color))
+                          : SizedBox(
+                              width: w * .56,
+                              height: h * .66,
+                              child: CustomPaint(
+                                painter: _Face(rank, card[1], color),
+                              ),
+                            ),
+                    ),
+                    Positioned(
+                      bottom: 3,
+                      right: 5,
+                      child: RotatedBox(
+                        quarterTurns: 2,
+                        child: Text(
+                          rank,
+                          style: display(small ? 14 : 17, color: color),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -88,6 +96,80 @@ class PlayingCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Face extends CustomPainter {
+  final String rank, suit;
+  final Color color;
+  const _Face(this.rank, this.suit, this.color);
+  @override
+  void paint(Canvas canvas, Size size) {
+    void pip(double x, double y, double width) {
+      canvas.save();
+      canvas.translate(x * size.width, y * size.height);
+      if (y > .52) canvas.rotate(math.pi);
+      canvas.translate(-width / 2, -width / 2);
+      _Suit(suit, color).paint(canvas, Size.square(width));
+      canvas.restore();
+    }
+
+    final n = int.tryParse(rank);
+    if (n == null) {
+      if (rank == 'A') {
+        pip(.5, .5, size.width * .82);
+        return;
+      }
+      final gold = Paint()
+        ..color = const Color(0xffb88c50)
+        ..strokeWidth = 1
+        ..style = PaintingStyle.stroke;
+      final frame = Path()
+        ..moveTo(size.width * .5, 0)
+        ..lineTo(size.width, size.height * .22)
+        ..lineTo(size.width, size.height * .78)
+        ..lineTo(size.width * .5, size.height)
+        ..lineTo(0, size.height * .78)
+        ..lineTo(0, size.height * .22)
+        ..close();
+      canvas.drawPath(frame, Paint()..color = const Color(0xfff3e4cf));
+      canvas.drawPath(frame, gold);
+      final crown = Path()
+        ..moveTo(size.width * .18, size.height * .27)
+        ..lineTo(size.width * .32, size.height * .33)
+        ..lineTo(size.width * .5, size.height * .15)
+        ..lineTo(size.width * .68, size.height * .33)
+        ..lineTo(size.width * .82, size.height * .27)
+        ..lineTo(size.width * .74, size.height * .44)
+        ..lineTo(size.width * .26, size.height * .44)
+        ..close();
+      canvas.drawPath(crown, Paint()..color = const Color(0xffb88c50));
+      pip(.5, .64, size.width * .52);
+      return;
+    }
+    final pipWidth = size.width * (n < 4 ? 0.43 : .34);
+    if (n < 4) {
+      pip(.5, .17, pipWidth);
+      pip(.5, .83, pipWidth);
+      if (n == 3) pip(.5, .5, pipWidth);
+      return;
+    }
+    final rows = n >= 9
+        ? [.1, .37, .63, .9]
+        : n >= 6
+        ? [.13, .5, .87]
+        : [.16, .84];
+    for (final y in rows) {
+      pip(.23, y, pipWidth);
+      pip(.77, y, pipWidth);
+    }
+    if (n == 5 || n == 9) pip(.5, .5, pipWidth);
+    if (n == 7 || n == 8 || n == 10) pip(.5, n == 10 ? 0.245 : .31, pipWidth);
+    if (n == 8 || n == 10) pip(.5, n == 10 ? 0.755 : .69, pipWidth);
+  }
+
+  @override
+  bool shouldRepaint(_Face old) =>
+      old.rank != rank || old.suit != suit || old.color != color;
 }
 
 class _Suit extends CustomPainter {

@@ -131,6 +131,7 @@ function done(s, show) {
     winners.map((i) => s.names[i]).join(" & ") +
       (winners.length === 1 ? " wins" : " split the pot"),
     category + " " + s.pot + " points in the pot.",
+    winners,
   );
 }
 export function startShowdown(s) {
