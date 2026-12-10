@@ -1,0 +1,108 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "../main.mjs";
+import { roomService } from "../rooms.mjs";
+
+test("independent HTTP clients share a deal, keep private hands and resume a seat", async (t) => {
+  const server = createServer({ botDelay: 1 });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = "http://127.0.0.1:" + server.address().port + "/api/rooms";
+  async function request(path, data, token) {
+    const res = await fetch(origin + path, {
+      method: data ? "POST" : "GET",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    });
+    return { status: res.status, data: await res.json() };
+  }
+  const host = (await request("", { game: "poker" })).data;
+  const path = "/" + host.room.code;
+  const guest = (await request(path + "/join", {})).data;
+  assert.equal(guest.room.members.length, 2);
+  const denied = await request(
+    path + "/start",
+    { revision: guest.room.revision },
+    guest.token,
+  );
+  assert.equal(denied.status, 403);
+  const initial = (
+    await request(
+      path + "/start",
+      { revision: guest.room.revision },
+      host.token,
+    )
+  ).data;
+  const peer = (await request(path, undefined, guest.token)).data;
+  assert.equal(peer.revision, initial.revision);
+  assert.notDeepEqual(peer.match.hand, initial.match.hand);
+  assert.equal((await request(path, undefined, "invalid")).status, 403);
+  assert.equal((await request(path + "/join", {})).status, 409);
+  let view = initial;
+  while (!view.match.over) {
+    const token = view.match.turn === 0 ? host.token : guest.token;
+    view = (await request(path, undefined, token)).data;
+    const action = view.match.actions.find((o) =>
+      ["check", "call"].includes(o.id),
+    );
+    assert.ok(action);
+    const rev = view.revision;
+    view = (
+      await request(path + "/move", { revision: rev, action: action.id }, token)
+    ).data;
+    assert.equal(
+      (
+        await request(
+          path + "/move",
+          { revision: rev, action: action.id },
+          token,
+        )
+      ).status,
+      409,
+    );
+  }
+  assert.equal(view.match.table.length, 5);
+  assert.ok(view.match.result.title);
+  const resumed = (await request(path, undefined, guest.token)).data;
+  assert.equal(resumed.match.over, true);
+  assert.equal(resumed.seat, 1);
+  const again = (
+    await request(path + "/again", { revision: resumed.revision }, host.token)
+  ).data;
+  assert.equal(again.deal, 2);
+  assert.equal(again.match.over, false);
+  assert.equal((await request(path + "/leave", {}, host.token)).status, 200);
+  assert.equal((await request(path, undefined, guest.token)).data.host, true);
+});
+
+test("partners may sit opposite, host starts with bots, and codes grant no access to active seats", (t) => {
+  const r = roomService({ botDelay: 1 });
+  t.after(r.close);
+  const h = r.create("dehla-pakad"),
+    c = h.room.code,
+    g = r.join(c);
+  const moved = r.update(c, g.token, "sit", {
+    revision: g.room.revision,
+    seat: 2,
+  });
+  assert.equal(moved.seat, 2);
+  assert.throws(() =>
+    r.update(c, h.token, "sit", { revision: moved.revision, seat: 2 }),
+  );
+  const started = r.update(c, h.token, "start", { revision: moved.revision });
+  assert.equal(started.match.players[0].team, started.match.players[2].team);
+  assert.match(started.match.players[1].name, /Bot/);
+  const hostTurn = r.read(c, h.token);
+  assert.throws(() =>
+    r.update(c, h.token, "move", {
+      revision: hostTurn.revision,
+      action: "made-up",
+    }),
+  );
+  assert.equal(r.read(c, h.token).revision, hostTurn.revision);
+});

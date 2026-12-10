@@ -1,0 +1,245 @@
+import { randomBytes, randomInt } from "node:crypto";
+import {
+  botMove,
+  createMatch,
+  games,
+  move,
+  publicMatch,
+} from "./games/index.mjs";
+
+const names = [
+  "Mango",
+  "Peacock",
+  "Tiger",
+  "Lotus",
+  "Parrot",
+  "Coconut",
+  "Deer",
+  "Jasmine",
+  "Elephant",
+];
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const fail = (status, message) => {
+  const err = new Error(message);
+  err.status = status;
+  throw err;
+};
+
+export function roomService({
+  botDelay = 650,
+  awayMs = 75_000,
+  now = Date.now,
+} = {}) {
+  const rooms = new Map();
+  function newMember(seat) {
+    return {
+      token: randomBytes(24).toString("base64url"),
+      name: names[seat],
+      seen: now(),
+      seat,
+    };
+  }
+  function code() {
+    let id;
+    do {
+      id = Array.from(
+        { length: 6 },
+        () => alphabet[randomInt(alphabet.length)],
+      ).join("");
+    } while (rooms.has(id));
+    return id;
+  }
+  function remove(r) {
+    clearTimeout(r.timer);
+    rooms.delete(r.code);
+  }
+  function members(r) {
+    return r.members.filter(Boolean);
+  }
+  function view(r, user) {
+    const g = games[r.slug],
+      seat = user.seat;
+    return {
+      code: r.code,
+      game: r.slug,
+      title: g.name,
+      rules: g.rules,
+      revision: r.revision,
+      seat,
+      host: r.host === user.token,
+      solo: r.solo,
+      capacity: g.max,
+      team: !!g.team,
+      deal: r.deal,
+      members: members(r).map((m) => ({
+        seat: m.seat,
+        name: m.name,
+        host: m.token === r.host,
+      })),
+      match: r.match ? publicMatch(r.match, seat) : null,
+    };
+  }
+  function launch(r) {
+    const g = games[r.slug],
+      taken = members(r),
+      count = Math.max(g.min, ...taken.map((m) => m.seat + 1));
+    const labels = Array.from(
+      { length: count },
+      (_, i) => r.members[i]?.name || names[i] + " Bot",
+    );
+    r.deal++;
+    r.match = createMatch(r.slug, labels, (count + r.deal - 2) % count);
+  }
+  function schedule(r) {
+    clearTimeout(r.timer);
+    if (!r.match || r.match.over) return;
+    const current = r.members[r.match.turn];
+    const wait = current
+      ? Math.max(0, awayMs - (now() - current.seen))
+      : botDelay;
+    r.timer = setTimeout(() => {
+      // Reads refresh the seat's presence; an away seat is covered one move at a time.
+      if (current && now() - current.seen < awayMs) {
+        schedule(r);
+        return;
+      }
+      try {
+        botMove(r.match);
+      } catch (err) {
+        console.error("Deal error", r.slug, err.message);
+        r.match.over = true;
+        r.match.result = {
+          title: "Deal interrupted",
+          details: "The host can deal again.",
+        };
+      }
+      r.revision++;
+      schedule(r);
+    }, wait || botDelay);
+    r.timer.unref?.();
+  }
+  function credentials(r, m) {
+    return { token: m.token, room: view(r, m) };
+  }
+  function getRoom(id) {
+    return (
+      rooms.get(id) ||
+      fail(404, "This room has closed or the code is incorrect.")
+    );
+  }
+  function create(slug, solo = false) {
+    if (!Object.hasOwn(games, slug))
+      fail(400, "Choose a game from the library.");
+    if (rooms.size >= 1000)
+      fail(503, "All tables are busy. Please try again soon.");
+    const m = newMember(0),
+      r = {
+        slug,
+        code: code(),
+        members: [m],
+        host: m.token,
+        solo,
+        deal: 0,
+        match: null,
+        revision: 1,
+        active: now(),
+      };
+    if (solo) launch(r);
+    rooms.set(r.code, r);
+    schedule(r);
+    return credentials(r, m);
+  }
+  function join(id) {
+    const r = getRoom(id),
+      g = games[r.slug];
+    if (r.solo || r.match)
+      fail(409, "This deal has started. Join a new room to play together.");
+    const seat = Array.from({ length: g.max }, (_, i) => i).find(
+      (i) => !r.members[i],
+    );
+    if (seat === undefined) fail(409, "This table is full.");
+    const m = newMember(seat);
+    if (members(r).some((u) => u.name === m.name))
+      m.name = names.find((name) => !members(r).some((u) => u.name === name));
+    r.members[seat] = m;
+    r.revision++;
+    r.active = now();
+    return credentials(r, m);
+  }
+  function auth(r, token) {
+    const m = members(r).find((m) => m.token === token);
+    if (!m) fail(403, "This seat is no longer available.");
+    r.active = m.seen = now();
+    return m;
+  }
+  function read(id, token) {
+    const r = getRoom(id);
+    return view(r, auth(r, token));
+  }
+  function update(id, token, command, body) {
+    const r = getRoom(id),
+      m = auth(r, token);
+    if (command === "leave") {
+      r.members[m.seat] = null;
+      if (!members(r).length) remove(r);
+      else {
+        if (r.host === token) r.host = members(r)[0].token;
+        if (r.match) r.match.names[m.seat] = m.name + " Bot";
+        r.revision++;
+        schedule(r);
+      }
+      return { left: true };
+    }
+    if (body.revision !== r.revision)
+      fail(409, "The table has changed. Check the current turn.");
+    if (command === "start" || command === "again") {
+      if (r.host !== token) fail(403, "Only the host can deal.");
+      if (
+        (command === "start" && r.match) ||
+        (command === "again" && !r.match?.over)
+      )
+        fail(409, "A deal is already in progress.");
+      launch(r);
+    } else if (command === "sit") {
+      const seat = body.seat;
+      if (
+        r.match ||
+        !games[r.slug].team ||
+        !Number.isInteger(seat) ||
+        seat < 0 ||
+        seat >= games[r.slug].max ||
+        r.members[seat]
+      )
+        fail(400, "Choose an open seat before the deal.");
+      r.members[m.seat] = null;
+      r.members[seat] = m;
+      m.seat = seat;
+    } else if (command === "move") {
+      if (!r.match || r.match.over || r.match.turn !== m.seat)
+        fail(409, "Wait for your turn.");
+      try {
+        move(r.match, body.action);
+      } catch {
+        fail(400, "Choose one of the available moves.");
+      }
+    } else fail(404, "Unknown table action.");
+    r.revision++;
+    schedule(r);
+    return view(r, m);
+  }
+  const sweep = setInterval(() => {
+    for (const r of rooms.values())
+      if (now() - r.active > 2 * 60 * 60 * 1000) remove(r);
+  }, 60_000);
+  sweep.unref();
+  return {
+    create,
+    join,
+    read,
+    update,
+    close() {
+      clearInterval(sweep);
+      for (const r of rooms.values()) remove(r);
+    },
+  };
+}

@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  games,
+  createMatch,
+  botMove,
+  options,
+  move,
+  publicMatch,
+} from "../games/index.mjs";
+import { compare, teenValue, pokerValue } from "../games/showdown.mjs";
+import { rummyMelds } from "../games/rummy.mjs";
+
+const seats = (n) => Array.from({ length: n }, (_, i) => "Seat " + (i + 1));
+for (const [slug, config] of Object.entries(games)) {
+  test(slug + " completes at both supported table sizes", () => {
+    for (const n of new Set([config.min, config.max])) {
+      for (let round = 0; round < 5; round++) {
+        const s = createMatch(slug, seats(n), round % n);
+        let steps = 0;
+        while (!s.over && steps++ < 2000) {
+          assert.ok(options(s).length > 0);
+          assert.deepEqual(publicMatch(s, (s.turn + 1) % n).actions, []);
+          assert.equal(Object.hasOwn(publicMatch(s, s.turn), "stock"), false);
+          botMove(s);
+        }
+        assert.ok(s.over, slug + " must finish");
+        assert.ok(s.result.title);
+        assert.ok(s.result.details);
+        assert.deepEqual(options(s), []);
+      }
+    }
+  });
+}
+test("three-card ranking and seven-card Hold’em kickers", () => {
+  assert.ok(
+    compare(teenValue(["2H", "2D", "2S"]), teenValue(["AH", "2H", "3H"])) > 0,
+  );
+  assert.ok(
+    compare(teenValue(["AH", "2S", "3D"]), teenValue(["AS", "KD", "QH"])) > 0,
+  );
+  assert.ok(
+    compare(
+      pokerValue(["AS", "2S", "3S", "4S", "5S", "KH", "QD"]),
+      pokerValue(["AC", "AD", "AH", "AS", "KC", "2S", "3S"]),
+    ) > 0,
+  );
+  assert.deepEqual(
+    pokerValue(["AS", "KD", "QS", "JC", "TD", "7H", "2C"]),
+    [4, 14],
+  );
+  assert.ok(
+    compare(
+      pokerValue(["AH", "AS", "KD", "QC", "TS", "2H", "3D"]),
+      pokerValue(["AD", "AC", "KH", "QS", "9D", "4S", "3H"]),
+    ) > 0,
+  );
+});
+test("rummy requires a complete partition, two sequences and a pure run", () => {
+  assert.ok(rummyMelds("AH 2H 3H 4S 5S XJ KC KD KS 8H 8D 8S 8C".split(" ")));
+  assert.equal(
+    rummyMelds("AH AD AS 5H 5D 5S QH QD QS 8H 8D 8S 8C".split(" ")),
+    null,
+  );
+  assert.equal(
+    rummyMelds("KH AH 2H 4S 5S 6S KC KD KS 8H 8D 8S 8C".split(" ")),
+    null,
+  );
+  assert.ok(
+    rummyMelds("TH JH QH KH AH 4S 5S 6S KC KD KS 7D 8D".split(" "), "K"),
+  );
+  assert.ok(
+    rummyMelds("AH 2H 3H 4S 5S KD 9C 9D 9S 8H 8D 8S 8C".split(" "), "K"),
+  );
+});
+test("Call Break enforces overtaking and winning-trump obligations", () => {
+  const s = createMatch("call-break", seats(4));
+  s.phase = "play";
+  s.turn = 1;
+  s.hands[1] = ["2H", "KH", "AS"];
+  s.trick = [{ seat: 0, card: "TH" }];
+  assert.deepEqual(
+    options(s).map((o) => o.card),
+    ["KH"],
+  );
+  s.hands[1] = ["2S", "JS", "3C"];
+  s.trick.push({ seat: 2, card: "9S" });
+  assert.deepEqual(
+    options(s).map((o) => o.card),
+    ["JS"],
+  );
+  assert.throws(() => move(s, "card:3C"));
+});
+test("Seep takes independent sums and equal singles in one sweep", () => {
+  const s = createMatch("seep", seats(4));
+  s.first = false;
+  s.phase = "Choose card";
+  s.turn = 0;
+  s.floor = ["AH", "3C", "5S", "7H", "8D"].map((card, i) => ({
+    cards: [card],
+    value: [1, 3, 5, 7, 8][i],
+    owners: [],
+    cement: false,
+  }));
+  s.hands[0] = ["8S", "JS"];
+  move(s, "card:8S");
+  move(s, "capture");
+  assert.equal(s.floor.length, 0);
+  assert.equal(s.points[0], 50);
+  assert.equal(s.captured[0].length, 6);
+});
+test("Pabi interrupted trick goes to the highest led-suit player", () => {
+  const s = createMatch("pabi", seats(3));
+  s.turn = 0;
+  s.opening = false;
+  s.trick = [];
+  s.hands = [
+    ["5H", "2C"],
+    ["KH", "5S"],
+    ["TC", "9D"],
+  ];
+  move(s, "card:5H");
+  move(s, "card:KH");
+  move(s, "card:TC");
+  assert.equal(s.turn, 1);
+  assert.ok(["5H", "KH", "TC"].every((c) => s.hands[1].includes(c)));
+});
+test("Teen Patti keeps blind hands hidden even from their own seat", () => {
+  const s = createMatch("teen-patti", seats(3)),
+    i = s.turn;
+  assert.deepEqual(publicMatch(s, i).hand, []);
+  move(s, "look");
+  assert.equal(publicMatch(s, i).hand.length, 3);
+  assert.deepEqual(publicMatch(s, (i + 1) % 3).hand, []);
+});

@@ -1,0 +1,34 @@
+name: taash_toli
+description: Play ten Indian card games solo or at private multiplayer tables.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.13.0
+  flutter: '>=3.47.0'
+dependencies:
+  http: ^1.5.0
+  web: ^1.1.0
+  material_ui: ^1.1.0
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/card-fan.webp
+    - assets/covers/
+    - assets/fonts/OFL-DMSans.txt
+    - assets/fonts/OFL-DMSerifText.txt
+  fonts:
+    - family: DM Sans
+      fonts:
+        - asset: assets/fonts/sans.ttf
+        - asset: assets/fonts/sans-bold.ttf
+          weight: 700
+    - family: DM Serif Text
+      fonts:
+        - asset: assets/fonts/serif.ttf
+        - asset: assets/fonts/serif-italic.ttf
+          style: italic

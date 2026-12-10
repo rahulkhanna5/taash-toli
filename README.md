@@ -1,0 +1,50 @@
+# Taash Toli
+
+Play ten card games in a responsive Flutter web lobby. Choose **Play solo** for a table with computer players, or **Create a room** and share the six-letter code or invite link. Friends can join from their own phones. At partnership tables, choose opposite seats before the host deals.
+
+The library includes Teen Patti, Poker (Texas Hold’em), Pabi (Bhabhi), Dehla Pakad, Call Break, Indian Rummy, Twenty-Nine, Seep, Court Piece and Teen Do Panch. Each match lasts one deal and uses points. Open **Rules** at a table to see its house rules, including bidding, trump, scoring and tie-breakers.
+
+## Run the complete build
+
+Install Node.js 22 or later, then run this command from the repository root.
+
+```sh
+npm start
+```
+
+Open [the local lobby](http://127.0.0.1:9317). The server serves the compiled Flutter app in `dist/` and handles room requests under `/api/rooms`. The prebuilt release has no runtime npm dependencies.
+
+To play across devices on the same Wi-Fi, start the server with `HOST=0.0.0.0 PORT=9317 npm start` and open the host computer’s LAN address with port 9317 on each device. Create the room from that LAN address so the invite link works for guests.
+
+## Live rooms
+
+The host deals when everyone is seated. Computer players fill the seats needed for the selected game. Refreshing the same browser tab restores the player’s seat and hand. If a player leaves mid-deal, a bot covers the seat. If the host leaves, another room member becomes host.
+
+Room state lives in a single Node process. A restart clears the tables, and rooms expire after two hours of inactivity. To host the live app, run the server behind an HTTPS endpoint that forwards both the lobby and API requests to that process.
+
+## Develop and test
+
+The checked-in release was built with Flutter 3.50.2. To check the Dart source and rebuild the release, run:
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter build web --release --no-web-resources-cdn --output dist
+```
+
+Run the game-engine and room-service tests with `npm test`. For the browser suite, install Google Chrome and run:
+
+```sh
+npm ci
+npm run test:browser
+npm run test:browser -- --live
+```
+
+The first browser run plays all ten games solo. The second creates a private room for each game, joins from a separate mobile-sized browser, refreshes the guest’s tab, plays to a result and starts a rematch. To check one game, append its ID, for example `npm run test:browser -- --live poker`.
+
+## Credits
+
+The game artwork incorporates public-domain playing cards by Byron Knoll. DM Sans and DM Serif Text are distributed under the SIL Open Font License. [Playing cards](https://byronknoll.blogspot.com/2011/03/vector-playing-cards.html) · [DM Sans license](assets/fonts/OFL-DMSans.txt) · [DM Serif Text license](assets/fonts/OFL-DMSerifText.txt)
+
+Rules vary across regions and families. For background on the games and their variants, see [Pagat’s guide to card games in India](https://www.pagat.com/national/india.html).

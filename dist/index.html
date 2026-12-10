@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="/">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#faf8f2">
+  <meta name="description" content="Explore ten classic Indian card games in the Taash Toli game lobby.">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>Taash Toli · Game lobby</title>
+  <style>
+    html, body { margin: 0; background: #faf8f2; }
+    .loading { min-height: 100vh; display: grid; place-content: center; color: #382332; font: 700 32px Georgia, serif; }
+  </style>
+</head>
+<body>
+  <div class="loading" aria-label="Loading Taash Toli">Taash Toli</div>
+  <script>window.addEventListener("flutter-first-frame", () => document.querySelector(".loading")?.remove(), { once: true });</script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
