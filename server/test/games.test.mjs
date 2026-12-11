@@ -146,3 +146,48 @@ test("winner seats distinguish a winning partnership, individual winners, and a 
   finish(sample, "Drawn deal","Stock exhausted");
   assert.deepEqual(sample.result.winners,[]);
 });
+
+test("Teen Patti keeps hands private after looking or folding, then reveals every seat", () => {
+  for (const lastAction of ["show", "fold"]) {
+    const s = createMatch("teen-patti", seats(3));
+    move(s, "look");
+    assert.deepEqual(
+      publicMatch(s, 1).players.map((p) => p.playState),
+      ["Seen", "Blind", "Blind"],
+    );
+    move(s, "fold");
+    for (let seat = 0; seat < 3; seat++) {
+      const view = publicMatch(s, seat);
+      assert.equal(view.players[0].playState, "Folded");
+      assert.equal(view.finalHands, undefined);
+      assert.deepEqual(view.revealed, []);
+      assert.deepEqual(view.table, []);
+      assert.ok(!view.players.some((p) => "hand" in p));
+    }
+    move(s, lastAction);
+    for (let seat = 0; seat < 3; seat++) {
+      const view = publicMatch(s, seat);
+      assert.ok(view.over);
+      assert.deepEqual(view.finalHands, s.hands);
+      assert.equal(view.revealed.length, 9);
+      assert.ok(!view.result.winners.includes(0));
+    }
+  }
+});
+test("finished deals include each seat’s cards even after they have been played", () => {
+  for (const [slug, game] of Object.entries(games)) {
+    const s = createMatch(slug, seats(game.min));
+    for (let moves = 0; !s.over && moves < 2000; ++moves) botMove(s);
+    const result = publicMatch(s, 0);
+    assert.equal(result.finalHands.length, game.min, slug);
+    assert.ok(
+      result.finalHands.every((hand) => hand.length > 0),
+      slug,
+    );
+    if (s.dealtHands)
+      assert.equal(
+        new Set(s.dealtHands.flat()).size,
+        s.dealtHands.flat().length,
+      );
+  }
+});

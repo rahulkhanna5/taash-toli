@@ -114,10 +114,10 @@ function done(s, show) {
           "Straight flush",
         ];
     category = names[best[0]] + ".";
-    s.revealed = left.flatMap((i) =>
-      s.hands[i].map((card) => ({ card, label: s.names[i] })),
-    );
   }
+  s.revealed = s.hands.flatMap((hand, seat) =>
+    hand.map((card) => ({ card, label: s.names[seat], seat })),
+  );
   const net = s.paid.map((n) => -n);
   winners.forEach(
     (i, index) =>

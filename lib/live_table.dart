@@ -33,7 +33,7 @@ class _LiveTableState extends State<LiveTable> {
   Seat? seat;
   Json? room;
   late final TableMusic music = TableMusic()..addListener(_musicChanged);
-  int? celebratingDeal;
+  int? celebratingDeal, pendingMoveRevision;
   void _musicChanged() {
     if (mounted) setState(() {});
   }
@@ -129,14 +129,26 @@ class _LiveTableState extends State<LiveTable> {
 
   Future<void> _send(String command, [Json data = const {}]) async {
     if (busy || room == null || seat == null) return;
-    busy = true;
+    final revision = room!['revision'] as int;
+    final isMove = command == 'move';
+    if (isMove) {
+      // The room stream may confirm a move before its POST has returned.
+      if (pendingMoveRevision == revision) return;
+      pendingMoveRevision = revision;
+    } else {
+      busy = true;
+    }
     try {
-      _accept(await RoomApi.send(seat!, command, room!['revision'], data));
+      _accept(await RoomApi.send(seat!, command, revision, data));
     } on RoomError catch (e) {
-      _problem(e);
+      if (e.status != 409 || room?['revision'] == revision) _problem(e);
     } finally {
-      busy = false;
-      if (mounted && command != 'move') setState(() {});
+      if (isMove) {
+        if (pendingMoveRevision == revision) pendingMoveRevision = null;
+      } else {
+        busy = false;
+        if (mounted) setState(() {});
+      }
     }
   }
 

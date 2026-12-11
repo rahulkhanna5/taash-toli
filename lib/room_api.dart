@@ -62,6 +62,13 @@ class RoomApi {
           value['error'] ?? 'Please try again.',
           response.statusCode,
         );
+      final snapshot = (value['room'] ?? value) as Json;
+      final deadline = snapshot['turnDeadline'],
+          serverNow = snapshot['serverNow'];
+      if (deadline is int && serverNow is int) {
+        snapshot['localDeadline'] =
+            DateTime.now().millisecondsSinceEpoch + deadline - serverNow;
+      }
       return value;
     } on RoomError {
       rethrow;

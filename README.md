@@ -4,6 +4,10 @@ Play ten card games in a responsive Flutter web lobby. Choose **Play solo** for 
 
 Hold your phone sideways at the table. Your hand runs across the bottom, and illustrated portraits show the other seats around the felt. The gold marker shows whose turn it is. Tap a card to play, use the sort button to switch between suit and rank, or swipe a long hand to reach its last cards. In trick-taking games, each card lands on the side of the player who played it. The music button controls the quiet plucked-string loop and remembers your preference. Winners see paper poppers and fireworks once per deal. Players who prefer reduced motion see the win message and trophy.
 
+A shrinking ring around the active portrait counts down each 20-second turn. Looking at Teen Patti cards, drawing in Rummy, and selecting a Seep card use the same turn clock. When time runs out, Teen Patti folds, Poker checks if possible and otherwise folds, and the other games make a legal move for the player.
+
+Teen Patti seats show **Blind**, **Seen** or **Folded**. Looking lets you see your own cards. Folding lets you watch the rest of the deal. At the end, every Teen Patti and Poker hand is shown face up on the felt, including folded hands. Rummy shows final hands. Games where cards leave the hand during play show each seat’s dealt cards.
+
 The library includes Teen Patti, Poker (Texas Hold’em), Pabi (Bhabhi), Dehla Pakad, Call Break, Indian Rummy, Twenty-Nine, Seep, Court Piece and Teen Do Panch. Each match lasts one deal and uses points. Open **Rules** at a table to see its house rules, including bidding, trump, scoring and tie-breakers.
 
 ## Run the complete build

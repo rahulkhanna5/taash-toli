@@ -25,7 +25,7 @@ export const games = {
     min: 3,
     max: 6,
     rules:
-      "Three cards, one-point ante. Blind play costs the stake; seen play costs double. Show heads-up or at four circuits of stakes. A-2-3 is the highest run. Equal hands share.",
+      "Three cards, one-point ante. Blind play costs the stake; seen play costs double. Show heads-up or at four circuits of stakes. A-2-3 is the highest run. Equal hands share. Looking is private. All three cards at every seat are revealed when the deal ends, including folds.",
     engine: showdown,
   },
   poker: {
@@ -123,6 +123,8 @@ export function createMatch(slug, names, dealer = names.length - 1) {
     prompt: "",
   };
   game.engine[0](s);
+  if (game.engine === tricks || slug === "pabi" || slug === "seep")
+    s.dealtHands = s.hands.map((hand) => [...hand]);
   return s;
 }
 export const options = (s) => (s.over ? [] : games[s.slug].engine[1](s));
@@ -145,7 +147,7 @@ export function publicMatch(s, seat) {
     if (s.folded)
       return s.folded.includes(i)
         ? "Folded"
-        : s.over
+        : s.over && s.net
           ? "Net " + s.net[i] + " points"
           : s.paid[i] + " in pot";
     if (s.wins) return trickStatus(s, i);
@@ -162,6 +164,12 @@ export function publicMatch(s, seat) {
     blind: !!blind,
     table: s.table,
     revealed: s.over ? s.revealed || [] : [],
+    ...(s.over
+      ? {
+          finalHands: s.dealtHands || s.hands,
+          handCaption: s.dealtHands ? "Cards dealt" : "Final hands",
+        }
+      : {}),
     log: s.log,
     result: s.result,
     info: [
@@ -180,6 +188,17 @@ export function publicMatch(s, seat) {
       name: s.names[i],
       count: s.hands[i].length,
       status: status(i),
+      ...(s.folded
+        ? {
+            playState: s.folded.includes(i)
+              ? "Folded"
+              : s.seen
+                ? s.seen[i]
+                  ? "Seen"
+                  : "Blind"
+                : "Playing",
+          }
+        : {}),
       team: game.team ? (i % 2 === 0 ? "Gold" : "Plum") : null,
     })),
   };

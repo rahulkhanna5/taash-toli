@@ -1,3 +1,4 @@
+import { note } from "./games/cards.mjs";
 import { randomBytes, randomInt } from "node:crypto";
 import {
   botMove,
@@ -5,6 +6,7 @@ import {
   games,
   move,
   publicMatch,
+  options,
 } from "./games/index.mjs";
 
 const names = [
@@ -27,7 +29,7 @@ const fail = (status, message) => {
 
 export function roomService({
   botDelay = 650,
-  awayMs = 75_000,
+  turnMs = 20_000,
   now = Date.now,
 } = {}) {
   const rooms = new Map();
@@ -35,7 +37,6 @@ export function roomService({
     return {
       token: randomBytes(24).toString("base64url"),
       name: names[seat],
-      seen: now(),
       seat,
     };
   }
@@ -78,6 +79,9 @@ export function roomService({
         host: m.token === r.host,
       })),
       match: r.match ? publicMatch(r.match, seat) : null,
+      turnDeadline: r.deadline ?? null,
+      turnDurationMs: turnMs,
+      serverNow: now(),
     };
   }
   function launch(r) {
@@ -91,32 +95,56 @@ export function roomService({
     r.deal++;
     r.match = createMatch(r.slug, labels, (count + r.deal - 2) % count);
   }
-  function schedule(r) {
+  // Looking, selecting a Seep card and drawing in Rummy are steps within a turn.
+  function continuesTurn(s, action) {
+    return (
+      !s.over &&
+      (action === "look" ||
+        action === "back" ||
+        (s.slug === "seep" &&
+          s.phase === "Choose move" &&
+          action.startsWith("card:")) ||
+        (s.slug === "indian-rummy" &&
+          (action === "stock" || action === "open")))
+    );
+  }
+  function automaticMove(r, timedOut) {
+    const s = r.match,
+      seat = s.turn;
+    let id;
+    try {
+      do {
+        if (timedOut && s.folded) {
+          id = options(s).some((a) => a.id === "check") ? "check" : "fold";
+          move(s, id);
+        } else id = botMove(s);
+      } while (timedOut && s.turn === seat && continuesTurn(s, id));
+      if (timedOut) note(s, "Time expired for " + s.names[seat] + ".");
+    } catch (err) {
+      console.error("Deal error", r.slug, err.message);
+      s.over = true;
+      s.result = {
+        title: "Deal interrupted",
+        details: "The host can deal again.",
+        winners: [],
+      };
+    }
+    schedule(r, !continuesTurn(s, id || ""));
+    changed(r);
+  }
+  function schedule(r, newTurn = true) {
     clearTimeout(r.timer);
-    if (!r.match || r.match.over) return;
-    const current = r.members[r.match.turn];
-    const wait = current
-      ? Math.max(0, awayMs - (now() - current.seen))
-      : botDelay;
-    r.timer = setTimeout(() => {
-      // Reads refresh the seat's presence; an away seat is covered one move at a time.
-      if (current && now() - current.seen < awayMs) {
-        schedule(r);
-        return;
-      }
-      try {
-        botMove(r.match);
-      } catch (err) {
-        console.error("Deal error", r.slug, err.message);
-        r.match.over = true;
-        r.match.result = {
-          title: "Deal interrupted",
-          details: "The host can deal again.",
-        };
-      }
-      changed(r);
-      schedule(r);
-    }, wait || botDelay);
+    if (!r.match || r.match.over) {
+      r.deadline = null;
+      return;
+    }
+    if (newTurn || r.deadline == null) r.deadline = now() + turnMs;
+    const human = Boolean(r.members[r.match.turn]);
+    const remaining = Math.max(0, r.deadline - now());
+    r.timer = setTimeout(
+      () => automaticMove(r, human),
+      human ? remaining : Math.min(botDelay, remaining),
+    );
     r.timer.unref?.();
   }
   function changed(r) {
@@ -196,7 +224,7 @@ export function roomService({
   function auth(r, token) {
     const m = members(r).find((m) => m.token === token);
     if (!m) fail(403, "This seat is no longer available.");
-    r.active = m.seen = now();
+    r.active = now();
     return m;
   }
   function read(id, token) {
@@ -212,11 +240,13 @@ export function roomService({
       else {
         if (r.host === token) r.host = members(r)[0].token;
         if (r.match) r.match.names[m.seat] = m.name + " Bot";
+        if (r.match && r.match.turn === m.seat) schedule(r, false);
         changed(r);
-        schedule(r);
       }
       return { left: true };
     }
+    if (r.deadline != null && now() >= r.deadline)
+      automaticMove(r, Boolean(r.members[r.match.turn]));
     if (body.revision !== r.revision)
       fail(409, "The table has changed. Check the current turn.");
     if (command === "start" || command === "again") {
@@ -250,8 +280,8 @@ export function roomService({
         fail(400, "Choose one of the available moves.");
       }
     } else fail(404, "Unknown table action.");
+    schedule(r, command !== "move" || !continuesTurn(r.match, body.action));
     changed(r);
-    schedule(r);
     return view(r, m);
   }
   const sweep = setInterval(() => {

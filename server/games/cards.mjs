@@ -35,7 +35,11 @@ export function shuffle(cards) {
 }
 export function deal(s, count) {
   for (let k = 0; k < count; k++)
-    for (const hand of s.hands) hand.push(s.stock.pop());
+    for (const [seat, hand] of s.hands.entries()) {
+      const card = s.stock.pop();
+      hand.push(card);
+      s.dealtHands?.[seat].push(card);
+    }
 }
 export function take(s, c) {
   const hand = s.hands[s.turn],

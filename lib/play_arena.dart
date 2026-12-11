@@ -226,6 +226,8 @@ class _PlayArenaState extends State<PlayArena> {
                   m: m,
                   me: me,
                   byRank: byRank,
+                  deadline: m['turn'] == me ? r['localDeadline'] : null,
+                  durationMs: r['turnDurationMs'] ?? 20000,
                   onSort: () => setState(() => byRank = !byRank),
                   onMove: widget.move,
                   height: (h * (compact ? .24 : .195))
@@ -344,6 +346,10 @@ class _PlayArenaState extends State<PlayArena> {
 
   Widget _moves(Json r, Json m) {
     final mine = m['turn'] == r['seat'], players = objects(m['players']);
+    final folded = players[r['seat']]['playState'] == 'Folded';
+    final guidance = folded
+        ? 'You folded. All hands will be shown when this deal ends.'
+        : m['prompt'] as String;
     final choices = objects(m['actions'])
         .where((a) => a['card'] == null)
         .toList();
@@ -384,9 +390,9 @@ class _PlayArenaState extends State<PlayArena> {
                     ),
                   ),
                   Tooltip(
-                    message: m['prompt'],
+                    message: guidance,
                     child: Text(
-                      m['prompt'],
+                      guidance,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -433,6 +439,8 @@ class _Hand extends StatelessWidget {
   final int me;
   final double height;
   final bool byRank;
+  final int? deadline;
+  final int durationMs;
   final VoidCallback onSort;
   final ValueChanged<String> onMove;
   const _Hand({
@@ -440,6 +448,8 @@ class _Hand extends StatelessWidget {
     required this.me,
     required this.height,
     required this.byRank,
+    required this.deadline,
+    required this.durationMs,
     required this.onSort,
     required this.onMove,
   });
@@ -469,6 +479,8 @@ class _Hand extends StatelessWidget {
                   index: me,
                   size: (height * .45).clamp(30, 53).toDouble(),
                   highlight: m['turn'] == me,
+                  deadline: deadline,
+                  durationMs: durationMs,
                 ),
                 const SizedBox(height: 3),
                 const Text(

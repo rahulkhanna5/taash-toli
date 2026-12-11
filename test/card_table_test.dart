@@ -114,6 +114,66 @@ void main() {
     }
   });
 
+  testWidgets(
+    'a folded player sees the timed opponent and the complete reveal',
+    (tester) async {
+      final room = <String, dynamic>{
+        'seat': 0,
+        'capacity': 3,
+        'deal': 1,
+        'game': 'teen-patti',
+        'members': [],
+        'turnDurationMs': 20000,
+        'localDeadline': DateTime.now().millisecondsSinceEpoch + 18000,
+        'match': <String, dynamic>{
+          'over': false,
+          'phase': 'Teen Patti',
+          'turn': 1,
+          'dealer': 2,
+          'table': [],
+          'players': [
+            for (final (name, state) in [
+              ('Mango', 'Folded'),
+              ('Peacock', 'Seen'),
+              ('Tiger', 'Blind'),
+            ])
+              {'name': name, 'status': '', 'count': 3, 'playState': state},
+          ],
+        },
+      };
+      Widget table() => MaterialApp(home: Scaffold(body: CardTable(room)));
+      await tester.pumpWidget(table());
+      expect(find.text('Folded'), findsOneWidget);
+      expect(find.text('Seen'), findsOneWidget);
+      expect(find.text('Blind'), findsOneWidget);
+      final ring = tester.widget<CircularProgressIndicator>(
+        find.byType(CircularProgressIndicator),
+      );
+      expect(ring.value, inInclusiveRange(.75, .91));
+      expect(find.byType(PlayingCard), findsNothing);
+      final match = room['match'] as Map<String, dynamic>;
+      match.addAll({
+        'over': true,
+        'handCaption': 'Final hands',
+        'result': {
+          'winners': [2],
+        },
+        'finalHands': [
+          ['AH', 'KS', '7C'],
+          ['4S', '5S', '6S'],
+          ['9D', '9H', '9S'],
+        ],
+      });
+      await tester.pumpWidget(table());
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Winner'), findsOneWidget);
+      expect(find.text('Folded'), findsOneWidget);
+      expect(find.byType(PlayingCard), findsNWidgets(9));
+      expect(find.bySemanticsLabel('A of hearts'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a partner can take an open seat directly at the felt', (
     tester,
   ) async {

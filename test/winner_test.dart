@@ -90,4 +90,89 @@ void main() {
       }, () => MockClient((_) => reads++ == 0 ? first.future : next.future));
     });
   }
+  testWidgets(
+    'a live update enables the next move before the previous POST returns',
+    (tester) async {
+      Json room(int rev) => {
+        'code': 'ABCDEF',
+        'game': 'teen-patti',
+        'title': 'Teen Patti',
+        'revision': rev,
+        'deal': 1,
+        'seat': 0,
+        'host': true,
+        'solo': false,
+        'members': [],
+        'team': false,
+        'capacity': 3,
+        'match': {
+          'dealer': 2,
+          'over': false,
+          'phase': 'Teen Patti',
+          'prompt': 'Choose a move.',
+          'info': '',
+          'turn': rev == 3 ? 1 : 0,
+          'log': [],
+          'table': [],
+          'players': [
+            for (var i = 0; i < 3; ++i)
+              {'name': 'Player $i', 'count': 3, 'status': ''},
+          ],
+          'actions': rev == 1
+              ? [
+                  {'id': 'look', 'label': 'Look at cards'},
+                ]
+              : rev == 2
+              ? [
+                  {'id': 'fold', 'label': 'Fold'},
+                ]
+              : [],
+          'blind': rev == 1,
+          'hand': rev == 1 ? [] : ['AH', 'KH', 'QH'],
+        },
+      };
+      final updates = Completer<http.Response>(),
+          latePost = Completer<http.Response>(),
+          idle = Completer<http.Response>();
+      final moves = <String>[];
+      http.Response response(int rev) =>
+          http.Response(jsonEncode(room(rev)), 200);
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: LiveTable(
+                connect: () async =>
+                    TableConnection(const Seat('ABCDEF', 'token'), room(1)),
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.tap(find.text('Look at cards'));
+          await tester.pump();
+          updates.complete(response(2));
+          await tester.pump();
+          await tester.tap(find.text('Fold'));
+          await tester.pump();
+          expect(moves, ['look', 'fold']);
+          latePost.complete(response(2));
+          await tester.pump();
+          expect(find.text('Fold'), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          idle.complete(response(3));
+          await tester.pump();
+        },
+        () => MockClient((request) {
+          if (request.method == 'GET') {
+            return request.url.queryParameters['after'] == '1'
+                ? updates.future
+                : idle.future;
+          }
+          final action = jsonDecode(request.body)['action'] as String;
+          moves.add(action);
+          return action == 'look' ? latePost.future : Future.value(response(3));
+        }),
+      );
+    },
+  );
 }

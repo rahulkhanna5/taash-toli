@@ -166,3 +166,97 @@ test("release assets negotiate compression and revalidate without a second body"
   });
   assert.equal(cached.status, 304);
 });
+
+test("a 20-second turn survives looking, refresh and another seat leaving", (t) => {
+  let clock = 1000;
+  const r = roomService({ now: () => clock });
+  t.after(r.close);
+  const a = r.create("teen-patti"),
+    c = a.room.code,
+    b = r.join(c),
+    d = r.join(c);
+  const e = r.join(c);
+  const deal = r.update(c, a.token, "start", { revision: e.room.revision });
+  assert.equal(deal.turnDeadline, 21000);
+  clock += 7200;
+  const looked = r.update(c, a.token, "move", {
+    action: "look",
+    revision: deal.revision,
+  });
+  assert.equal(looked.turnDeadline, deal.turnDeadline);
+  r.update(c, e.token, "leave", {});
+  const peer = r.read(c, b.token);
+  assert.equal(peer.turnDeadline, deal.turnDeadline);
+  assert.equal(r.read(c, a.token).serverNow, clock);
+  clock = deal.turnDeadline;
+  assert.throws(
+    () =>
+      r.update(c, a.token, "move", {
+        action: "stake",
+        revision: peer.revision,
+      }),
+    { status: 409 },
+  );
+  const expired = r.read(c, d.token);
+  assert.equal(expired.match.players[0].playState, "Folded");
+  assert.equal(expired.match.turn, 1);
+  assert.equal(expired.turnDeadline, clock + 20000);
+  assert.equal(expired.match.finalHands, undefined);
+  assert.equal(expired.revision, peer.revision + 1);
+});
+
+test("time automatically folds a spectator's opponent and sends the final hands to waiting clients", async (t) => {
+  const r = roomService({ turnMs: 40 });
+  t.after(r.close);
+  const a = r.create("teen-patti"),
+    c = a.room.code,
+    b = r.join(c),
+    d = r.join(c);
+  const deal = r.update(c, a.token, "start", { revision: d.room.revision });
+  const folded = r.update(c, a.token, "move", {
+    action: "fold",
+    revision: deal.revision,
+  });
+  const signal = AbortSignal.timeout(3000);
+  // Keep the test process alive while the room’s unreferenced timer runs.
+  const guard = setTimeout(() => {}, 3000);
+  t.after(() => clearTimeout(guard));
+  const result = await r.watch(c, a.token, folded.revision, signal);
+  assert.equal(result.match.over, true);
+  assert.equal(result.turnDeadline, null);
+  assert.deepEqual(result.match.result.winners, [2]);
+  assert.equal(result.match.finalHands.flat().length, 9);
+  assert.deepEqual(
+    r.read(c, b.token).match.finalHands,
+    result.match.finalHands,
+  );
+  const rematch = r.update(c, a.token, "again", { revision: result.revision });
+  assert.ok(rematch.turnDeadline);
+  assert.equal(rematch.match.finalHands, undefined);
+});
+
+test("a Rummy draw uses the rest of the same turn for the discard", (t) => {
+  let clock = 500;
+  const r = roomService({ now: () => clock });
+  t.after(r.close);
+  const h = r.create("indian-rummy", true);
+  if (h.room.match.over) return; // A declaration can occur on the initial deal.
+  clock += 3000;
+  const draw = r.update(h.room.code, h.token, "move", {
+    action: "stock",
+    revision: h.room.revision,
+  });
+  assert.equal(draw.turnDeadline, h.room.turnDeadline);
+  clock = draw.turnDeadline + 1;
+  assert.throws(
+    () =>
+      r.update(h.room.code, h.token, "move", {
+        action: draw.match.actions[0].id,
+        revision: draw.revision,
+      }),
+    { status: 409 },
+  );
+  const state = r.read(h.room.code, h.token);
+  assert.equal(state.match.hand.length, 13);
+  assert.ok(state.match.over || state.match.turn !== h.room.seat);
+});

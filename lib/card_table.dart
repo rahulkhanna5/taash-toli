@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import 'playing_card.dart';
+import 'final_hands.dart';
 import 'room_api.dart';
 
 const tableInk = Color(0xff162e37);
@@ -30,6 +32,19 @@ class CardTable extends StatelessWidget {
       'teen-patti' || 'teen-do-panch' => const Color(0xff795571),
       _ => const Color(0xff31815e),
     };
+    if (m?['over'] == true && m?['finalHands'] is List) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(child: CustomPaint(painter: _Felt(color))),
+          FinalHands(room: room),
+        ],
+      );
+    }
+    final showStates =
+        m != null &&
+        m['over'] != true &&
+        players.any((p) => p['playState'] != null);
     return LayoutBuilder(
       builder: (context, box) {
         final w = box.maxWidth,
@@ -40,7 +55,7 @@ class CardTable extends StatelessWidget {
           dense ? w / (dockLocal ? n - 1 : n) : w * .23,
           av * 1.85,
         );
-        final seatH = av + 17;
+        final seatH = av + (showStates ? 32 : 17);
         final topBand = dense || n == 2 || n == 4 ? seatH + 4 : 10.0;
         final boardW = w * (n == 2 || dense ? .80 : .60);
         return Stack(
@@ -94,6 +109,7 @@ class CardTable extends StatelessWidget {
                         i.isEven ? 'Gold team' : 'Plum team',
                       if (m != null) ...[
                         '${person?['count']} cards',
+                        if (person?['playState'] != null) person?['playState'],
                         if (person?['status'] != '') person?['status'],
                         if (m['dealer'] == i) 'Dealer',
                         if (active) 'Current turn',
@@ -121,6 +137,10 @@ class CardTable extends StatelessWidget {
                                     index: i,
                                     size: av,
                                     open: open,
+                                    deadline: active
+                                        ? room['localDeadline']
+                                        : null,
+                                    durationMs: room['turnDurationMs'] ?? 20000,
                                     highlight: active || winners.contains(i),
                                     count: person?['count'] as int?,
                                     dealer: m?['dealer'] == i,
@@ -150,6 +170,28 @@ class CardTable extends StatelessWidget {
                                       ),
                                     ),
                                   ),
+                                  if (showStates)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: tableInk,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        person?['playState'] ?? '',
+                                        style: TextStyle(
+                                          color:
+                                              person?['playState'] == 'Folded'
+                                              ? const Color(0xffefbfae)
+                                              : const Color(0xffabebcf),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -170,7 +212,8 @@ class SeatPortrait extends StatelessWidget {
   final int index;
   final double size;
   final bool open, highlight, dealer;
-  final int? count;
+  final int? count, deadline;
+  final int durationMs;
   const SeatPortrait({
     super.key,
     required this.index,
@@ -179,10 +222,12 @@ class SeatPortrait extends StatelessWidget {
     this.highlight = false,
     this.dealer = false,
     this.count,
+    this.deadline,
+    this.durationMs = 20000,
   });
   @override
   Widget build(BuildContext context) {
-    final side = size - 4;
+    final side = size - 8;
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -192,7 +237,7 @@ class SeatPortrait extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: open ? const Color(0xff45665f) : Colors.white,
-                borderRadius: BorderRadius.circular(10),
+                shape: BoxShape.circle,
                 border: Border.all(
                   color: highlight ? tableGold : const Color(0xfffff1d4),
                   width: 2,
@@ -203,8 +248,7 @@ class SeatPortrait extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(2),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
+                child: ClipOval(
                   child: open
                       ? const Icon(
                           Icons.event_seat_outlined,
@@ -232,7 +276,11 @@ class SeatPortrait extends StatelessWidget {
               ),
             ),
           ),
-          if (count != null)
+          if (deadline != null)
+            Positioned.fill(
+              child: _TurnClock(deadline: deadline!, durationMs: durationMs),
+            ),
+          if (count != null && deadline == null)
             Positioned(
               right: -4,
               top: -1,
@@ -269,6 +317,96 @@ class SeatPortrait extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TurnClock extends StatefulWidget {
+  const _TurnClock({required this.deadline, required this.durationMs});
+  final int deadline, durationMs;
+  @override
+  State<_TurnClock> createState() => _TurnClockState();
+}
+
+class _TurnClockState extends State<_TurnClock> {
+  Timer? timer;
+  int get remaining => (widget.deadline - DateTime.now().millisecondsSinceEpoch)
+      .clamp(0, widget.durationMs)
+      .toInt();
+
+  @override
+  void initState() {
+    super.initState();
+    start();
+  }
+
+  @override
+  void didUpdateWidget(_TurnClock old) {
+    super.didUpdateWidget(old);
+    if (old.deadline != widget.deadline) start();
+  }
+
+  void start() {
+    timer?.cancel();
+    if (remaining == 0) return;
+    timer = Timer.periodic(const Duration(milliseconds: 250), (t) {
+      if (remaining == 0) t.cancel();
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = remaining, seconds = (ms / 1000).ceil();
+    final color = seconds <= 5 ? const Color(0xffff9869) : tableGold;
+    return RepaintBoundary(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.all(1.5),
+              child: CircularProgressIndicator(
+                value: ms / widget.durationMs,
+                strokeWidth: 3.2,
+                color: color,
+                backgroundColor: const Color(0xff284450),
+                semanticsLabel: 'Turn time remaining',
+                semanticsValue: '$seconds seconds',
+              ),
+            ),
+          ),
+          Positioned(
+            right: -5,
+            bottom: -1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: tableInk,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: color),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Text(
+                  '${seconds}s',
+                  style: TextStyle(
+                    color: color,
+                    height: 1.1,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import { createServer } from "../server/main.mjs";
 import { games } from "../server/games/index.mjs";
 
-const server = createServer({ botDelay: 16, awayMs: 600_000 });
+const server = createServer({ botDelay: 16 });
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -18,6 +18,25 @@ function cardName(card) {
   if (card[0] === "X") return "Joker";
   const suits = { H: "hearts", D: "diamonds", C: "clubs", S: "spades" };
   return `${card[0] === "T" ? "10" : card[0]} of ${suits[card[1]]}`;
+}
+
+async function pageBoundsMatch(page, control, viewport) {
+  const element = await control.elementHandle();
+  await page.waitForFunction(
+    ({ element, viewport }) => {
+      const rect = element.getBoundingClientRect();
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        rect.x >= 0 &&
+        rect.y >= 0 &&
+        rect.right <= viewport.width + 1 &&
+        rect.bottom <= viewport.height + 1
+      );
+    },
+    { element, viewport },
+    { timeout: 4000 },
+  );
 }
 
 async function submit(page, path, control) {
@@ -146,10 +165,8 @@ async function checkDeal(slug, live = false) {
           await guest.setViewportSize(viewport);
           const sort = button(guest, "Sort by rank");
           await sort.waitFor();
-          const box = await sort.boundingBox();
-          assert.ok(box && box.x >= 0 && box.y >= 0);
-          assert.ok(box.x + box.width <= viewport.width + 1);
-          assert.ok(box.y + box.height <= viewport.height + 1);
+          // Flutter updates semantics coordinates on the next layout frame.
+          await pageBoundsMatch(guest, sort, viewport);
           await sort.click();
           await button(guest, "Sort by suit").click();
         }
@@ -199,6 +216,17 @@ async function checkDeal(slug, live = false) {
     assert.notEqual(final.match.result.title, "Deal interrupted");
     assert.ok(moves > 0);
     stage = "confirm displayed result";
+    await page
+      .getByText(final.match.handCaption, { exact: true })
+      .first()
+      .waitFor();
+    assert.equal(final.match.finalHands.length, final.match.players.length);
+    for (const hand of final.match.finalHands)
+      for (const card of hand)
+        await page
+          .getByRole("img", { name: cardName(card), exact: true })
+          .first()
+          .waitFor({ state: "attached" });
     await button(page, "Deal again").waitFor();
     await page
       .getByText(final.match.result.title, { exact: false })
