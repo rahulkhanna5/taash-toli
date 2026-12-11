@@ -57,7 +57,7 @@ Future<void> showGuide(BuildContext context) async {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _body(
-          'Pick a game and choose Play solo to sit down with computer players. When it is your turn, tap a card or choose a move below your hand.',
+          'Pick a game and choose Play solo to sit down with computer players. When it is your turn, tap a card or use the buttons above your hand.',
         ),
         const SizedBox(height: 14),
         _body(
@@ -104,6 +104,17 @@ Future<void> showGame(BuildContext context, CardGame game) async {
         _body(game.objective),
         const SizedBox(height: 10),
         _body(game.firstMove),
+        if (MediaQuery.orientationOf(context) == Orientation.portrait)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                Icon(Icons.screen_rotation, size: 17),
+                SizedBox(width: 6),
+                Flexible(child: Text('Turn your phone sideways to play.')),
+              ],
+            ),
+          ),
         const SizedBox(height: 20),
         LobbyButton(
           'Play solo',

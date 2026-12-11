@@ -1,6 +1,8 @@
 import http from "node:http";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { stat, readFile } from "node:fs/promises";
+import { gzip } from "node:zlib";
+import { promisify } from "node:util";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { roomService } from "./rooms.mjs";
@@ -14,7 +16,8 @@ const types = {
   ".webp": "image/webp",
   ".png": "image/png",
   ".ttf": "font/ttf",
-  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".jpg": "image/jpeg",
   ".otf": "font/otf",
   ".css": "text/css",
   ".map": "application/json",
@@ -46,6 +49,8 @@ async function body(req) {
 }
 export function createServer(config = {}) {
   const rooms = roomService(config);
+  const zipped = new Map();
+  const compress = promisify(gzip);
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://localhost");
@@ -68,10 +73,16 @@ export function createServer(config = {}) {
         if (method === "POST" && cmd === "join")
           return json(res, 200, rooms.join(id));
         if (method === "GET" && id && !cmd) {
-          if (!url.searchParams.has("after")) return json(res, 200, rooms.read(id, token));
+          if (!url.searchParams.has("after"))
+            return json(res, 200, rooms.read(id, token));
           const abort = new AbortController();
           res.once("close", () => abort.abort());
-          const snapshot = await rooms.watch(id, token, Number(url.searchParams.get("after")), abort.signal);
+          const snapshot = await rooms.watch(
+            id,
+            token,
+            Number(url.searchParams.get("after")),
+            abort.signal,
+          );
           if (!res.destroyed) json(res, 200, snapshot);
           return;
         }
@@ -90,12 +101,65 @@ export function createServer(config = {}) {
         return json(res, 404, { error: "File not found." });
       const st = await stat(file).catch(() => null);
       if (!st?.isFile()) return json(res, 404, { error: "File not found." });
-      res.writeHead(200, {
-        "Content-Type": types[path.extname(file)] || "application/octet-stream",
-        "Content-Length": st.size,
+      const ext = path.extname(file);
+      const etag =
+        'W/"' +
+        st.size.toString(16) +
+        "-" +
+        Math.trunc(st.mtimeMs).toString(16) +
+        '"';
+      const headers = {
+        "Content-Type": types[ext] || "application/octet-stream",
         "Cache-Control": "no-cache",
+        ETag: etag,
+        Vary: "Accept-Encoding",
         "X-Content-Type-Options": "nosniff",
-      });
+      };
+      if ((req.headers["if-none-match"] || "").split(/,\s*/).includes(etag)) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
+      const acceptsGzip = (req.headers["accept-encoding"] || "")
+        .split(",")
+        .some((item) => {
+          const [coding, preference] = item.trim().toLowerCase().split(/;\s*/);
+          return (
+            coding === "gzip" &&
+            (!preference || Number(preference.replace(/^q=/, "")) > 0)
+          );
+        });
+      if (
+        acceptsGzip &&
+        st.size >= 2048 &&
+        [".js", ".wasm", ".json", ".ttf", ".otf"].includes(ext)
+      ) {
+        let entry = zipped.get(file);
+        if (entry?.etag !== etag) {
+          entry = {
+            etag,
+            content: readFile(file).then((bytes) =>
+              compress(bytes, { level: 4 }),
+            ),
+          };
+          zipped.set(file, entry);
+        }
+        let bytes;
+        try {
+          bytes = await entry.content;
+        } catch (e) {
+          if (zipped.get(file) === entry) zipped.delete(file);
+          throw e;
+        }
+        res.writeHead(200, {
+          ...headers,
+          "Content-Encoding": "gzip",
+          "Content-Length": bytes.length,
+        });
+        res.end(req.method === "HEAD" ? undefined : bytes);
+        return;
+      }
+      res.writeHead(200, { ...headers, "Content-Length": st.size });
       if (req.method === "HEAD") res.end();
       else
         createReadStream(file)

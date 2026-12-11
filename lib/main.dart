@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 
 import 'design.dart';
+import 'playing_card.dart';
 import 'games.dart';
 import 'lobby_dialogs.dart';
 import 'live_table.dart';
@@ -384,142 +385,139 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final wide = box.maxWidth >= 730;
-      final compact = box.maxWidth < 400;
-      final titleSize = !wide
-          ? (compact ? 45.0 : 52.0)
-          : box.maxWidth >= 1100
-          ? 64.0
-          : 53.0;
-      final words = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const ExcludeSemantics(
-            child: SizedBox(
-              width: 104,
-              height: 14,
-              child: CustomPaint(painter: SuitFlourish()),
-            ),
-          ),
-          SizedBox(height: wide ? 15 : 10),
-          Semantics(
-            header: true,
-            headingLevel: 1,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'Chalo, taash ',
-                    style: display(titleSize, color: paper),
+      final wide = box.maxWidth > 650;
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color(0xff225249),
+                  image: DecorationImage(
+                    image: AssetImage('assets/arena/veranda.jpg'),
+                    fit: BoxFit.cover,
                   ),
-                  TextSpan(
-                    text: 'khelein.',
-                    style: display(titleSize, color: saffron, italic: true),
-                  ),
-                ],
-              ),
-              style: const TextStyle(height: 1.03),
-            ),
-          ),
-          const SizedBox(height: 12),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 410),
-            child: const Text(
-              'Your favourite Indian card games. Play solo or bring your toli to the table.',
-              style: TextStyle(
-                color: Color(0xfff3e7ed),
-                fontSize: 17,
-                height: 1.45,
+                ),
               ),
             ),
-          ),
-          SizedBox(height: wide ? 24 : 18),
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: [
-              LobbyButton(
-                'Explore games',
-                compact ? null : Icons.style_outlined,
-                onExplore,
-                fill: saffron,
-                foreground: ink,
-                tight: !wide,
-              ),
-              LobbyButton(
-                'Create a room',
-                compact ? null : Icons.group_add_outlined,
-                () => showRoomSetup(context),
-                fill: const Color(0xff51324a),
-                foreground: paper,
-                border: const Color(0xff947387),
-                tight: !wide,
-              ),
-            ],
-          ),
-        ],
-      );
-      final art = Image.asset(
-        'assets/card-fan.webp',
-        excludeFromSemantics: true,
-        fit: BoxFit.contain,
-      );
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: plum,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: CustomPaint(
-            painter: const TablePrint(),
-            child: wide
-                ? Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      Positioned(
-                        top: 14,
-                        bottom: 14,
-                        right: box.maxWidth * .018,
-                        width: box.maxWidth * .445,
-                        child: art,
-                      ),
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          box.maxWidth * .045,
-                          35,
-                          box.maxWidth * .465,
-                          35,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 230),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: words,
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 23, 24, 0),
-                        child: words,
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: SizedBox(
-                          height: compact ? 152 : 177,
-                          width: box.maxWidth * .80,
-                          child: art,
-                        ),
-                      ),
-                    ],
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: wide
+                        ? const [
+                            Color(0xff112f35),
+                            Color(0xed183d40),
+                            Color(0x14324c3d),
+                          ]
+                        : const [Color(0xf5123035), Color(0xc4214142)],
+                    stops: wide ? const [0, .39, 1] : null,
                   ),
-          ),
+                ),
+              ),
+            ),
+            if (wide)
+              Positioned(
+                right: box.maxWidth * .07,
+                top: 12,
+                bottom: 12,
+                width: box.maxWidth * .31,
+                child: ExcludeSemantics(
+                  child: FittedBox(
+                    child: SizedBox(
+                      width: 230,
+                      height: 168,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          for (final (i, card) in ['QS', 'AH', 'KC'].indexed)
+                            Positioned(
+                              left: 32 + i * 49,
+                              top: i == 1 ? 18 : 30,
+                              child: Transform.rotate(
+                                angle: (i - 1) * .21,
+                                child: Transform.scale(
+                                  scale: 1.18,
+                                  child: PlayingCard(card),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: wide ? 36 : 21,
+                vertical: wide ? 28 : 21,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: wide ? box.maxWidth * .57 : box.maxWidth,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      headingLevel: 1,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: 'Chalo, taash '),
+                            TextSpan(
+                              text: 'khelein.',
+                              style: display(
+                                wide ? 54 : 38,
+                                color: saffron,
+                                italic: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                        style: display(wide ? 54 : 38, color: paper),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Ten Indian card games. Pull up a seat or bring your toli.',
+                      style: TextStyle(
+                        color: Color(0xffe6f3e8),
+                        fontSize: 16,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        LobbyButton(
+                          'Explore games',
+                          Icons.style_outlined,
+                          onExplore,
+                          fill: saffron,
+                          foreground: ink,
+                          tight: true,
+                        ),
+                        LobbyButton(
+                          'Create a room',
+                          Icons.group_add_outlined,
+                          () => showRoomSetup(context),
+                          fill: const Color(0xff205967),
+                          border: const Color(0xff87b1ab),
+                          tight: true,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       );
     },
@@ -603,7 +601,15 @@ class _GameTile extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(game.name, style: display(small ? 20 : 25)),
+                            Text(
+                              game.name,
+                              style: TextStyle(
+                                fontSize: small ? 18 : 22,
+                                fontWeight: FontWeight.w800,
+                                color: ink,
+                                letterSpacing: -.5,
+                              ),
+                            ),
                             const SizedBox(height: 6),
                             Row(
                               mainAxisSize: MainAxisSize.min,
@@ -633,7 +639,7 @@ class _GameTile extends StatelessWidget {
                           width: 31,
                           height: 31,
                           decoration: const BoxDecoration(
-                            color: Color(0xfff4eeef),
+                            color: Color(0xffffdf97),
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(

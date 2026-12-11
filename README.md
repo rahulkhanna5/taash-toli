@@ -2,7 +2,7 @@
 
 Play ten card games in a responsive Flutter web lobby. Choose **Play solo** for a table with computer players, or **Create a room** and share the six-letter code or invite link. Friends can join from their own phones. At partnership tables, choose opposite seats before the host deals.
 
-At the table you sit at the bottom, with other players around the felt. The gold marker shows whose turn it is. Played cards appear in the center, and you tap cards in your hand to play. The music button controls the quiet plucked-string loop and remembers your preference. Winners see paper poppers and fireworks once per deal. Players who prefer reduced motion see the win message and trophy.
+Hold your phone sideways at the table. Your hand runs across the bottom, and illustrated portraits show the other seats around the felt. The gold marker shows whose turn it is. Tap a card to play, use the sort button to switch between suit and rank, or swipe a long hand to reach its last cards. In trick-taking games, each card lands on the side of the player who played it. The music button controls the quiet plucked-string loop and remembers your preference. Winners see paper poppers and fireworks once per deal. Players who prefer reduced motion see the win message and trophy.
 
 The library includes Teen Patti, Poker (Texas Hold’em), Pabi (Bhabhi), Dehla Pakad, Call Break, Indian Rummy, Twenty-Nine, Seep, Court Piece and Teen Do Panch. Each match lasts one deal and uses points. Open **Rules** at a table to see its house rules, including bidding, trump, scoring and tie-breakers.
 
@@ -43,10 +43,10 @@ npm run test:browser
 npm run test:browser -- --live
 ```
 
-The first browser run plays all ten games solo. The second creates a private room for each game, joins from a separate mobile-sized browser, refreshes the guest’s tab, plays to a result and starts a rematch. To check one game, append its ID, for example `npm run test:browser -- --live poker`.
+The first browser run plays all ten games solo. The second creates a private room for each game, joins from a separate mobile-sized browser, refreshes the guest’s tab, plays to a result and starts a rematch. The Court Piece room also checks that rotating and sorting on a phone preserve the hand and seat. To check one game, append its ID, for example `npm run test:browser -- --live poker`.
 
 ## Credits
 
-The game artwork incorporates public-domain playing cards by Byron Knoll. DM Sans and DM Serif Text are distributed under the SIL Open Font License. [Playing cards](https://byronknoll.blogspot.com/2011/03/vector-playing-cards.html) · [DM Sans license](assets/fonts/OFL-DMSans.txt) · [DM Serif Text license](assets/fonts/OFL-DMSerifText.txt)
+The veranda, player portraits and illustrated face cards were created for Taash Toli. The game library artwork incorporates public-domain playing cards by Byron Knoll. DM Sans and DM Serif Text are distributed under the SIL Open Font License. [Playing cards](https://byronknoll.blogspot.com/2011/03/vector-playing-cards.html) · [DM Sans license](assets/fonts/OFL-DMSans.txt) · [DM Serif Text license](assets/fonts/OFL-DMSerifText.txt)
 
 Rules vary across regions and families. For background on the games and their variants, see [Pagat’s guide to card games in India](https://www.pagat.com/national/india.html).

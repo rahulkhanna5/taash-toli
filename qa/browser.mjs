@@ -64,13 +64,16 @@ async function checkDeal(slug, live = false) {
     moves = 0;
   async function newPage(mobile) {
     const viewport = mobile
-      ? { width: 390, height: 844 }
+      ? { width: 844, height: 390 }
       : { width: 1360, height: 960 };
     const ctx = await browser.newContext({ viewport });
     contexts.push(ctx);
     const page = await ctx.newPage();
     page.setDefaultTimeout(12_000);
     page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (/RenderFlex overflowed/.test(msg.text())) errors.push(msg.text());
+    });
     return page;
   }
   try {
@@ -116,7 +119,8 @@ async function checkDeal(slug, live = false) {
         .waitFor({ state: "attached" });
       if (slug === "poker") {
         const mute = button(guest, "Mute table music");
-        if (!(await mute.count())) await button(guest, "Play table music").click();
+        if (!(await mute.count()))
+          await button(guest, "Play table music").click();
         await mute.click();
         await button(guest, "Play table music").waitFor();
       }
@@ -133,6 +137,26 @@ async function checkDeal(slug, live = false) {
         await button(guest, "Mute table music").waitFor();
       }
       assert.deepEqual(restored.match.hand, before.match.hand);
+      if (slug === "court-piece") {
+        for (const viewport of [
+          { width: 390, height: 844 },
+          { width: 667, height: 320 },
+          { width: 844, height: 390 },
+        ]) {
+          await guest.setViewportSize(viewport);
+          const sort = button(guest, "Sort by rank");
+          await sort.waitFor();
+          const box = await sort.boundingBox();
+          assert.ok(box && box.x >= 0 && box.y >= 0);
+          assert.ok(box.x + box.width <= viewport.width + 1);
+          assert.ok(box.y + box.height <= viewport.height + 1);
+          await sort.click();
+          await button(guest, "Sort by suit").click();
+        }
+        const rotated = await read(players[1]);
+        assert.equal(rotated.seat, before.seat);
+        assert.deepEqual(rotated.match.hand, before.match.hand);
+      }
       await guest
         .getByText("Your hand", { exact: false })
         .first()

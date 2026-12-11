@@ -17,7 +17,8 @@ class TableMusic extends ChangeNotifier {
     try {
       _enabled = web.window.localStorage.getItem(_key) != 'off';
     } catch (_) {}
-    _audio.src = Uri.base.resolve('table-music.wav').toString();
+    _audio.preload = 'none';
+    _audio.src = Uri.base.resolve('table-music.m4a').toString();
     _audio.loop = true;
     _audio.volume = .24;
     _visibility = ((web.Event event) {

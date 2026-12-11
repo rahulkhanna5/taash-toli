@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 const paper = Color(0xfffaf8f3);
-const ink = Color(0xff30242c);
+const ink = Color(0xff1c3037);
 const muted = Color(0xff685f64);
 const line = Color(0xffded8d1);
-const plum = Color(0xff40243c);
-const berry = Color(0xff793f52);
+const plum = Color(0xff193f46);
+const berry = Color(0xff21617a);
 const saffron = Color(0xffffcf87);
 const serif = 'DM Serif Text';
 

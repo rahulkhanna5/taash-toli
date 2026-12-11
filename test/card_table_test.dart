@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taash_toli/card_table.dart';
+import 'package:taash_toli/playing_card.dart';
 
 void main() {
   testWidgets(
@@ -55,6 +56,63 @@ void main() {
       }
     },
   );
+
+  testWidgets('the four ranks stay exposed on a short landscape table', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(667, 168);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const cards = ['2H', '4H', '6H', '8H'];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CardTable({
+            'seat': 1,
+            'deal': 1,
+            'game': 'court-piece',
+            'team': true,
+            'members': [],
+            'match': {
+              'players': List.generate(
+                4,
+                (i) => {'name': 'Player $i', 'count': 12, 'status': ''},
+              ),
+              'dealer': 0,
+              'turn': 1,
+              'over': false,
+              'phase': 'play',
+              'info': 'Trump: spades',
+              'table': [
+                for (var i = 0; i < 4; i++)
+                  {'card': cards[i], 'seat': i, 'label': 'Player $i'},
+              ],
+            },
+          }, dockLocal: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getRect(find.text('PLAY')).top,
+      greaterThan(tester.getRect(find.text('Player 3')).bottom),
+    );
+    for (final card in cards) {
+      final rank = tester.getCenter(find.text(card[0]));
+      for (final other in cards.where((c) => c != card)) {
+        final bounds = tester.getRect(
+          find.byWidgetPredicate((w) => w is PlayingCard && w.card == other),
+        );
+        expect(
+          bounds.contains(rank),
+          isFalse,
+          reason: '$other covers the rank of $card',
+        );
+      }
+    }
+  });
 
   testWidgets('a partner can take an open seat directly at the felt', (
     tester,
