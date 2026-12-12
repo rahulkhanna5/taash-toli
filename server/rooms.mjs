@@ -52,6 +52,7 @@ export function roomService({
   }
   function remove(r) {
     clearTimeout(r.timer);
+    for (const member of members(r)) member.disconnectVoice?.();
     rooms.delete(r.code);
     changed(r);
   }
@@ -70,6 +71,7 @@ export function roomService({
       seat,
       host: r.host === user.token,
       solo: r.solo,
+      voiceAvailable: !r.solo,
       capacity: g.max,
       team: !!g.team,
       deal: r.deal,
@@ -235,6 +237,7 @@ export function roomService({
     const r = getRoom(id),
       m = auth(r, token);
     if (command === "leave") {
+      m.disconnectVoice?.();
       r.members[m.seat] = null;
       if (!members(r).length) remove(r);
       else {
@@ -290,6 +293,19 @@ export function roomService({
   }, 60_000);
   sweep.unref();
   return {
+    openVoice(id, token, disconnect) {
+      const room = getRoom(id);
+      const member = auth(room, token);
+      if (room.solo || member.disconnectVoice)
+        fail(409, "Voice needs an available seat in a private room.");
+      member.disconnectVoice = disconnect;
+      return {
+        member,
+        release() {
+          if (member.disconnectVoice === disconnect) delete member.disconnectVoice;
+        },
+      };
+    },
     create,
     join,
     read,

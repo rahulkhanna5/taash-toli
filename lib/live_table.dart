@@ -9,6 +9,7 @@ import 'design.dart';
 import 'play_arena.dart';
 import 'table_celebration.dart';
 import 'table_music.dart';
+import 'table_voice.dart';
 import 'room_api.dart';
 
 void openTable(
@@ -33,6 +34,7 @@ class LiveTable extends StatefulWidget {
 
 class _LiveTableState extends State<LiveTable> {
   Seat? seat;
+  TableVoice? voice;
   Json? room;
   late final TableMusic music = TableMusic()..addListener(_musicChanged);
   int? celebratingDeal, pendingMoveRevision;
@@ -50,6 +52,7 @@ class _LiveTableState extends State<LiveTable> {
 
   @override
   void dispose() {
+    voice?.dispose();
     music.dispose();
     super.dispose();
   }
@@ -67,6 +70,8 @@ class _LiveTableState extends State<LiveTable> {
       result.seat.save();
       seat = result.seat;
       room = result.room;
+      voice?.dispose();
+      voice = result.room['voiceAvailable'] == true ? TableVoice(result.seat) : null;
       music.start();
       unawaited(_listen(result.seat));
     } on RoomError catch (e) {
@@ -100,6 +105,7 @@ class _LiveTableState extends State<LiveTable> {
     if (!mounted) return;
     if (e.status == 403 || e.status == 404) {
       music.stop();
+      voice?.device.leave();
       seat?.forget();
       setState(() {
         room = null;
@@ -182,6 +188,7 @@ class _LiveTableState extends State<LiveTable> {
       if (ok != true || !mounted) return;
     }
     if (s != null && r != null) {
+      voice?.device.leave();
       setState(() => busy = true);
       try {
         await RoomApi.send(s, 'leave', r['revision']);
@@ -287,6 +294,7 @@ class _LiveTableState extends State<LiveTable> {
                         children: [
                           PlayArena(
                             room: r,
+                            voice: voice,
                             sideways: sideways,
                             busy: busy,
                             error: error,

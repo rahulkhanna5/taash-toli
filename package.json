@@ -9,9 +9,13 @@
   "scripts": {
     "start": "node server/main.mjs",
     "test": "node --test server/test/*.test.mjs",
-    "test:browser": "node qa/browser.mjs"
+    "test:browser": "node qa/browser.mjs",
+    "test:voice": "node qa/voice.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.2"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
   }
 }

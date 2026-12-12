@@ -1,4 +1,6 @@
 import http from "node:http";
+import https from "node:https";
+import { attachVoice } from "./voice.mjs";
 import { createReadStream } from "node:fs";
 import { stat, readFile } from "node:fs/promises";
 import { gzip } from "node:zlib";
@@ -52,7 +54,7 @@ export function createServer(config = {}) {
   const rooms = roomService(config);
   const zipped = new Map();
   const compress = promisify(gzip);
-  const server = http.createServer(async (req, res) => {
+  const handle = async (req, res) => {
     try {
       const url = new URL(req.url, "http://localhost");
       if (url.pathname.startsWith("/api/")) {
@@ -175,7 +177,9 @@ export function createServer(config = {}) {
         });
       else res.end();
     }
-  });
+  };
+  const server = config.tls ? https.createServer(config.tls, handle) : http.createServer(handle);
+  attachVoice(server, rooms);
   server.on("close", rooms.close);
   return server;
 }
@@ -185,7 +189,10 @@ if (
 ) {
   const port = Number(process.env.PORT || 9317),
     host = process.env.HOST || "127.0.0.1";
-  createServer().listen(port, host, () =>
-    console.log("Taash Toli is listening at http://" + host + ":" + port),
+  const cert = process.env.TLS_CERT_FILE, key = process.env.TLS_KEY_FILE;
+  if (Boolean(cert) !== Boolean(key)) throw Error("Set both TLS_CERT_FILE and TLS_KEY_FILE.");
+  const tls = cert ? { cert: await readFile(cert), key: await readFile(key) } : undefined;
+  createServer({ tls }).listen(port, host, () =>
+    console.log("Taash Toli is listening at " + (tls ? "https://" : "http://") + host + ":" + port),
   );
 }

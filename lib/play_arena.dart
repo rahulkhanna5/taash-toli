@@ -7,11 +7,13 @@ import 'game_sound.dart';
 import 'card_table.dart';
 import 'playing_card.dart';
 import 'room_api.dart';
+import 'table_voice.dart';
 
 typedef _CardPlay = ({int revision, String action});
 
 class PlayArena extends StatefulWidget {
   final Json room;
+  final TableVoice? voice;
   final bool sideways;
   final bool busy, musicOn, hasMusic;
   final String? error;
@@ -22,6 +24,7 @@ class PlayArena extends StatefulWidget {
   const PlayArena({
     super.key,
     required this.room,
+    this.voice,
     this.sideways = false,
     required this.busy,
     required this.error,
@@ -187,6 +190,7 @@ class _PlayArenaState extends State<PlayArena> {
                           ),
                         ),
                       ),
+                    if (widget.voice != null) VoiceControls(widget.voice!),
                     const SoundEffectsButton(color: Colors.white),
                     if (widget.hasMusic)
                       _IconControl(

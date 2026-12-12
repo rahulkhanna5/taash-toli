@@ -42,10 +42,14 @@ class TableConnection {
 }
 
 class RoomApi {
-  static Future<Json> _request(String suffix, {Json? body, Seat? seat}) async {
+  static Uri endpoint(String suffix) {
     const override = String.fromEnvironment('TAASH_API_ORIGIN');
     final base = override.isEmpty ? Uri.base : Uri.parse(override);
-    final uri = base.resolve('/api/rooms' + suffix);
+    return base.resolve('/api/rooms' + suffix);
+  }
+
+  static Future<Json> _request(String suffix, {Json? body, Seat? seat}) async {
+    final uri = endpoint(suffix);
     final headers = {
       'Content-Type': 'application/json',
       if (seat != null) 'Authorization': 'Bearer ' + seat.token,
