@@ -260,3 +260,28 @@ test("a Rummy draw uses the rest of the same turn for the discard", (t) => {
   assert.equal(state.match.hand.length, 13);
   assert.ok(state.match.over || state.match.turn !== h.room.seat);
 });
+
+test("a bot receives three seconds per decision and plays once at its deadline", (t) => {
+  let clock = 1000;
+  const service = roomService({ now: () => clock });
+  t.after(service.close);
+  const { room, token } = service.create("court-piece", true);
+  const move = (view, action) => service.update(room.code, token, "move", {
+    revision: view.revision, action,
+  });
+  assert.equal(room.turnDurationMs, 20000);
+  const trump = move(room, room.match.actions[0].id);
+  const bot = move(trump, trump.match.actions[0].id);
+  assert.equal(bot.turnDurationMs, 3000);
+  assert.equal(bot.turnDeadline, clock + 3000);
+  clock += 2999;
+  const before = service.read(room.code, token);
+  assert.equal(before.revision, bot.revision);
+  assert.equal(before.match.table.length, 1);
+  clock += 1;
+  assert.throws(() => move(bot, "out-of-turn"), { status: 409 });
+  const after = service.read(room.code, token);
+  assert.equal(after.revision, bot.revision + 1);
+  assert.equal(after.match.table.length, 2);
+  assert.equal(after.turnDeadline, clock + 3000);
+});

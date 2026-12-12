@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'package:flutter/services.dart';
+
+import 'game_sound.dart';
 
 import 'design.dart';
 import 'games.dart';
@@ -12,40 +15,73 @@ Future<T?> _panel<T>(
   Widget Function(BuildContext) content,
 ) => showDialog<T>(
   context: context,
-  barrierColor: const Color(0x8830222f),
-  builder: (c) => Dialog(
-    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-    constraints: const BoxConstraints(maxWidth: 460),
-    backgroundColor: paper,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-    clipBehavior: Clip.antiAlias,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+  barrierColor: const Color(0xb0192446),
+  builder: (c) {
+    final short = MediaQuery.sizeOf(c).height < 520;
+    return Dialog(
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: short ? 8 : 20,
+      ),
+      constraints: BoxConstraints(maxWidth: short ? 660 : 460),
+      backgroundColor: paper,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(19),
+        side: const BorderSide(color: Color(0xffe4bb64), width: 2),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(title, style: display(30)),
-                ),
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xff223b66), Color(0xff3e315d)],
               ),
-              IconButton(
-                tooltip: 'Close',
-                onPressed: () => Navigator.pop(c),
-                icon: const Icon(Icons.close_rounded),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 3, 5, 3),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.style_rounded,
+                    color: Color(0xffffd579),
+                    size: 24,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 23,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: withClick(() => Navigator.pop(c)),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 14),
-          content(c),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.all(short ? 12 : 20),
+              child: content(c),
+            ),
+          ),
         ],
       ),
-    ),
-  ),
+    );
+  },
 );
 Widget _body(String s) =>
     Text(s, style: const TextStyle(fontSize: 16, height: 1.5, color: muted));
@@ -57,7 +93,7 @@ Future<void> showGuide(BuildContext context) async {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _body(
-          'Pick a game and choose Play solo to sit down with computer players. When it is your turn, tap a card or use the buttons above your hand.',
+          'Pick a game and choose Play solo to sit down with computer players. When it is your turn, drag a highlighted card onto the felt, tap it, or choose a move above your hand.',
         ),
         const SizedBox(height: 14),
         _body(
@@ -79,32 +115,32 @@ Future<void> showGuide(BuildContext context) async {
 }
 
 Future<void> showGame(BuildContext context, CardGame game) async {
-  final action = await _panel<String>(
-    context,
-    game.name,
-    (c) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Image.asset(
-            game.cover,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-          ),
+  final action = await _panel<String>(context, game.name, (c) {
+    final short =
+        MediaQuery.sizeOf(c).height < 520 && MediaQuery.sizeOf(c).width > 530;
+    final cover = ClipRRect(
+      borderRadius: BorderRadius.circular(11),
+      child: AspectRatio(
+        aspectRatio: short ? 1.32 : 2.55,
+        child: Image.asset(
+          game.cover,
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
         ),
-        const SizedBox(height: 14),
+      ),
+    );
+    final choices = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
         Text(
-          game.players +
-              ' players  ·  ' +
-              (game.team ? 'Team game' : 'Individual game'),
+          '${game.players} players  ·  ${game.team ? 'Team game' : 'Individual game'}',
           style: const TextStyle(color: berry, fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         _body(game.objective),
-        const SizedBox(height: 10),
-        _body(game.firstMove),
-        if (MediaQuery.orientationOf(context) == Orientation.portrait)
+        if (!short) ...[const SizedBox(height: 8), _body(game.firstMove)],
+        if (MediaQuery.orientationOf(c) == Orientation.portrait)
           const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Row(
@@ -115,24 +151,42 @@ Future<void> showGame(BuildContext context, CardGame game) async {
               ],
             ),
           ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
         LobbyButton(
           'Play solo',
-          Icons.person_outline,
+          Icons.play_arrow_rounded,
           () => Navigator.pop(c, 'solo'),
+          tight: short,
+          fill: const Color(0xffffce69),
+          foreground: const Color(0xff332449),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         LobbyButton(
           'Create a room',
           Icons.group_outlined,
           () => Navigator.pop(c, 'room'),
+          tight: short,
           fill: Colors.white,
           foreground: ink,
           border: line,
         ),
       ],
-    ),
-  );
+    );
+    if (short)
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(flex: 4, child: cover),
+          const SizedBox(width: 16),
+          Expanded(flex: 6, child: choices),
+        ],
+      );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [cover, const SizedBox(height: 12), choices],
+    );
+  });
   if (!context.mounted) return;
   if (action == 'solo')
     openTable(context, () => RoomApi.create(game.slug, solo: true));

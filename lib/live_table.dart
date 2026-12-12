@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'game_sound.dart';
+
 import 'design.dart';
 import 'play_arena.dart';
 import 'table_celebration.dart';
@@ -166,11 +168,11 @@ class _LiveTableState extends State<LiveTable> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(c, false),
+              onPressed: withClick(() => Navigator.pop(c, false)),
               child: const Text('Stay'),
             ),
             TextButton(
-              onPressed: () => Navigator.pop(c, true),
+              onPressed: withClick(() => Navigator.pop(c, true)),
               child: const Text('Leave table'),
             ),
           ],
@@ -218,7 +220,7 @@ class _LiveTableState extends State<LiveTable> {
             content: SelectableText(value),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(c),
+                onPressed: withClick(() => Navigator.pop(c)),
                 child: const Text('Close'),
               ),
             ],
@@ -234,7 +236,7 @@ class _LiveTableState extends State<LiveTable> {
       content: Text(room!['rules'], style: const TextStyle(height: 1.5)),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(c),
+          onPressed: withClick(() => Navigator.pop(c)),
           child: const Text('Back to table'),
         ),
       ],
@@ -263,11 +265,11 @@ class _LiveTableState extends State<LiveTable> {
                       ] else ...[
                         Text(error ?? 'Table closed'),
                         TextButton(
-                          onPressed: _connect,
+                          onPressed: withClick(_connect),
                           child: const Text('Try again'),
                         ),
                         TextButton(
-                          onPressed: _exit,
+                          onPressed: withClick(_exit),
                           child: const Text('Back to lobby'),
                         ),
                       ],
@@ -285,6 +287,7 @@ class _LiveTableState extends State<LiveTable> {
                         children: [
                           PlayArena(
                             room: r,
+                            sideways: sideways,
                             busy: busy,
                             error: error,
                             musicOn: music.playing,

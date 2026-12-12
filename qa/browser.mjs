@@ -39,12 +39,30 @@ async function pageBoundsMatch(page, control, viewport) {
   );
 }
 
-async function submit(page, path, control) {
+async function dragCard(page, control) {
+  await control.scrollIntoViewIfNeeded();
+  const card = await control.boundingBox();
+  assert.ok(card);
+  const { width, height } = page.viewportSize();
+  const x = card.x + card.width / 2;
+  const y = card.y + card.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(x, y - 36, { steps: 4 });
+    await page.getByText("Drag onto the felt", { exact: true }).waitFor();
+    await page.mouse.move(width / 2, height * 0.42, { steps: 10 });
+    await page.getByText("Release card", { exact: true }).waitFor();
+  } finally {
+    await page.mouse.up();
+  }
+}
+async function submit(page, path, control, dragToFelt = false) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => r.url() === origin + path && r.request().method() === "POST",
     ),
-    control.click(),
+    dragToFelt ? dragCard(page, control) : control.click(),
   ]);
   const payload = await response.json();
   if (response.status() === 409) return null;
@@ -182,6 +200,7 @@ async function checkDeal(slug, live = false) {
     const deadline = Date.now() + 420_000;
     let final;
     const played = new Set();
+    const dragged = new Set();
     while (Date.now() < deadline) {
       const state = await read(players[0]);
       if (state.match.over) {
@@ -202,12 +221,15 @@ async function checkDeal(slug, live = false) {
       const action = choose(turn.match.actions);
       const label = action.card ? cardName(action.card) : action.label;
       stage = `seat ${who + 1} plays ${label} on move ${moves + 1}`;
+      const drag = slug === "court-piece" && action.card && !dragged.has(who);
       const result = await submit(
         current.page,
         roomPath + "/move",
         button(current.page, label).first(),
+        drag,
       );
       if (result) {
+        if (drag) dragged.add(who);
         played.add(who);
         moves++;
       } else await delay(450);
@@ -215,6 +237,7 @@ async function checkDeal(slug, live = false) {
     assert.ok(final?.match.result?.title, "Deal did not finish");
     assert.notEqual(final.match.result.title, "Deal interrupted");
     assert.ok(moves > 0);
+    if (slug === "court-piece") assert.equal(dragged.size, players.length);
     stage = "confirm displayed result";
     await page
       .getByText(final.match.handCaption, { exact: true })

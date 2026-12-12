@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'game_sound.dart';
+
 import 'playing_card.dart';
 import 'final_hands.dart';
 import 'room_api.dart';
@@ -50,7 +52,10 @@ class CardTable extends StatelessWidget {
         final w = box.maxWidth,
             h = box.hasBoundedHeight ? box.maxHeight : 320.0;
         final short = h < 275, dense = n > 5 && w > h;
-        final av = (short ? h * .185 : h * .145).clamp(27.0, 69.0).toDouble();
+        final av = math.min(
+          (short ? h * .25 : h * .19).clamp(33.0, 88.0).toDouble(),
+          dense ? w / n - 8 : w * .18,
+        );
         final seatW = math.min(
           dense ? w / (dockLocal ? n - 1 : n) : w * .23,
           av * 1.85,
@@ -129,7 +134,7 @@ class CardTable extends StatelessWidget {
                           message: details,
                           excludeFromSemantics: true,
                           child: InkWell(
-                            onTap: sit,
+                            onTap: sit == null ? null : withClick(sit),
                             child: ExcludeSemantics(
                               child: Column(
                                 children: [
@@ -462,7 +467,7 @@ class _BoardState extends State<_Board> {
           padding: EdgeInsets.zero,
           tooltip: next ? 'Next table cards' : 'Previous table cards',
           onPressed: (next ? p < pages - 1 : p > 0)
-              ? () => setState(() => page += next ? 1 : -1)
+              ? withClick(() => setState(() => page += next ? 1 : -1))
               : null,
           icon: Icon(
             next ? Icons.chevron_right : Icons.chevron_left,

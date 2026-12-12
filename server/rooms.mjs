@@ -28,7 +28,7 @@ const fail = (status, message) => {
 };
 
 export function roomService({
-  botDelay = 650,
+  botDelay = 3_000,
   turnMs = 20_000,
   now = Date.now,
 } = {}) {
@@ -80,7 +80,7 @@ export function roomService({
       })),
       match: r.match ? publicMatch(r.match, seat) : null,
       turnDeadline: r.deadline ?? null,
-      turnDurationMs: turnMs,
+      turnDurationMs: r.durationMs ?? turnMs,
       serverNow: now(),
     };
   }
@@ -138,13 +138,13 @@ export function roomService({
       r.deadline = null;
       return;
     }
-    if (newTurn || r.deadline == null) r.deadline = now() + turnMs;
     const human = Boolean(r.members[r.match.turn]);
+    r.durationMs = human ? turnMs : botDelay;
+    // A bot visibly considers each decision, including its move after drawing.
+    // Human multi-step actions keep their original turn deadline.
+    if (!human || newTurn || r.deadline == null) r.deadline = now() + r.durationMs;
     const remaining = Math.max(0, r.deadline - now());
-    r.timer = setTimeout(
-      () => automaticMove(r, human),
-      human ? remaining : Math.min(botDelay, remaining),
-    );
+    r.timer = setTimeout(() => automaticMove(r, human), remaining);
     r.timer.unref?.();
   }
   function changed(r) {

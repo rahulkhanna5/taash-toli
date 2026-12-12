@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'package:flutter/semantics.dart';
+
+import 'game_sound.dart';
 
 import 'design.dart';
 import 'playing_card.dart';
@@ -193,10 +196,10 @@ class _LobbyState extends State<Lobby> {
                                   ? null
                                   : IconButton(
                                       tooltip: 'Clear search',
-                                      onPressed: () {
+                                      onPressed: withClick(() {
                                         search.clear();
                                         setState(() => query = '');
-                                      },
+                                      }),
                                       icon: const Icon(Icons.close, size: 18),
                                     ),
                             ),
@@ -246,7 +249,7 @@ class _LobbyState extends State<Lobby> {
                               Text('No games found', style: display(25)),
                               const SizedBox(height: 10),
                               TextButton(
-                                onPressed: clearFilters,
+                                onPressed: withClick(clearFilters),
                                 child: const Text('Clear search and filters'),
                               ),
                             ],
@@ -288,7 +291,7 @@ class _LobbyState extends State<Lobby> {
                           children: [
                             const Brand(small: true),
                             TextButton(
-                              onPressed: () => showGuide(context),
+                              onPressed: withClick(() => showGuide(context)),
                               child: const Text('How to play'),
                             ),
                           ],
@@ -315,7 +318,7 @@ class _Navigation extends StatelessWidget {
       final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
       final desktop = box.maxWidth >= 670 * scale;
       final brand = InkWell(
-        onTap: onHome,
+        onTap: withClick(onHome),
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
@@ -339,7 +342,13 @@ class _Navigation extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 4,
-            children: [brand, join],
+            children: [
+              brand,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [const SoundEffectsButton(), join],
+              ),
+            ],
           ),
         );
       }
@@ -349,8 +358,9 @@ class _Navigation extends StatelessWidget {
           children: [
             brand,
             const Spacer(),
+            const SoundEffectsButton(),
             TextButton.icon(
-              onPressed: onHome,
+              onPressed: withClick(onHome),
               icon: const Icon(Icons.grid_view_rounded, size: 16),
               label: const Text('Game lobby'),
               style: TextButton.styleFrom(
@@ -364,7 +374,7 @@ class _Navigation extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             TextButton(
-              onPressed: () => showGuide(context),
+              onPressed: withClick(() => showGuide(context)),
               style: TextButton.styleFrom(foregroundColor: muted),
               child: const Text('How to play'),
             ),
@@ -537,7 +547,7 @@ class _FilterPill extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     selected: selected,
     child: TextButton(
-      onPressed: onTap,
+      onPressed: withClick(onTap),
       style: TextButton.styleFrom(
         minimumSize: const Size(0, 44),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -571,7 +581,7 @@ class _GameTile extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => showGame(context, game),
+          onTap: withClick(() => showGame(context, game)),
           mouseCursor: SystemMouseCursors.click,
           child: Semantics(
             button: true,

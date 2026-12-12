@@ -16,6 +16,7 @@ const types = {
   ".webp": "image/webp",
   ".png": "image/png",
   ".ttf": "font/ttf",
+  ".wav": "audio/wav",
   ".m4a": "audio/mp4",
   ".jpg": "image/jpeg",
   ".otf": "font/otf",

@@ -4,18 +4,50 @@
   <base href="/">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#faf8f2">
-  <meta name="description" content="Explore ten classic Indian card games in the Taash Toli game lobby.">
+  <meta name="theme-color" content="#182650">
+  <meta name="description" content="Play ten Indian card games solo or with friends at Taash Toli.">
   <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="preload" as="image" type="image/webp" href="welcome.webp">
   <title>Taash Toli · Game lobby</title>
   <style>
-    html, body { margin: 0; background: #faf8f2; }
-    .loading { min-height: 100vh; display: grid; place-content: center; color: #382332; font: 700 32px Georgia, serif; }
+    html, body { margin: 0; background: #182650; }
+    .loading {
+      position: fixed; inset: 0; z-index: 10; isolation: isolate; overflow: hidden;
+      display: grid; place-items: center; box-sizing: border-box;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+               max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      color: #fff8de; background: radial-gradient(ellipse at 50% 45%, #2778a2 0%, #234a7b 45%, #182650 89%);
+    }
+    .suits {
+      position: absolute; z-index: -1; inset: -10%; overflow: hidden; user-select: none;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); grid-auto-rows: 78px;
+      place-items: center; color: #e2f5ff; opacity: .085; font: 34px Georgia, serif; transform: rotate(-9deg);
+    }
+    .welcome { display: grid; justify-items: center; gap: clamp(10px, 3vh, 26px); }
+    .welcome img { display: block; width: min(76vw, 76vh, 510px); height: auto; max-height: 58vh; object-fit: contain; }
+    .status { display: flex; align-items: center; gap: 10px; font: 600 15px/1.5 system-ui, sans-serif; }
+    .status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #ffd261; animation: pulse 1s ease-in-out infinite alternate; }
+    @keyframes pulse { to { opacity: .4; transform: scale(.7); } }
+    @media (prefers-reduced-motion: reduce) { .status::before { animation: none; } }
   </style>
 </head>
 <body>
-  <div class="loading" aria-label="Loading Taash Toli">Taash Toli</div>
-  <script>window.addEventListener("flutter-first-frame", () => document.querySelector(".loading")?.remove(), { once: true });</script>
+  <div class="loading">
+    <div class="suits" aria-hidden="true"></div>
+    <div class="welcome"><img src="welcome.webp" alt="Taash Toli" fetchpriority="high">
+      <div class="status" role="status">Opening the game lobby…</div>
+    </div>
+  </div>
+  <script>
+    const suits = document.querySelector('.suits');
+    const count = Math.ceil(innerWidth * 1.2 / 78 + 1) * Math.ceil(innerHeight * 1.2 / 78 + 1);
+    for (let i = 0; i < count; i++) {
+      const pip = document.createElement('span');
+      pip.textContent = ['♠', '♢', '♣', '♡'][i % 4];
+      suits.appendChild(pip);
+    }
+    window.addEventListener('flutter-first-frame', () => document.querySelector('.loading')?.remove(), { once: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

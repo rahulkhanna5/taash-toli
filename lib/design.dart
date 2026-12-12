@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'game_sound.dart';
+
 const paper = Color(0xfffaf8f3);
 const ink = Color(0xff1c3037);
 const muted = Color(0xff685f64);
@@ -40,7 +42,7 @@ class LobbyButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton.icon(
-    onPressed: onPressed,
+    onPressed: withClick(onPressed),
     icon: icon == null ? null : Icon(icon, size: tight ? 17 : 19),
     label: Text(label),
     style: TextButton.styleFrom(

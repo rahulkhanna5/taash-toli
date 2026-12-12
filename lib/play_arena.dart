@@ -2,12 +2,17 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'game_sound.dart';
+
 import 'card_table.dart';
 import 'playing_card.dart';
 import 'room_api.dart';
 
+typedef _CardPlay = ({int revision, String action});
+
 class PlayArena extends StatefulWidget {
   final Json room;
+  final bool sideways;
   final bool busy, musicOn, hasMusic;
   final String? error;
   final VoidCallback leave, rules, toggleMusic;
@@ -17,6 +22,7 @@ class PlayArena extends StatefulWidget {
   const PlayArena({
     super.key,
     required this.room,
+    this.sideways = false,
     required this.busy,
     required this.error,
     required this.musicOn,
@@ -36,6 +42,28 @@ class PlayArena extends StatefulWidget {
 
 class _PlayArenaState extends State<PlayArena> {
   bool byRank = false;
+  String? draggedCard;
+  void dragging(String? value) {
+    if (mounted && draggedCard != value) setState(() => draggedCard = value);
+  }
+
+  bool canPlay(_CardPlay play) {
+    final r = widget.room, m = r['match'] as Json?;
+    return !widget.busy &&
+        r['revision'] == play.revision &&
+        m != null &&
+        m['over'] != true &&
+        m['turn'] == r['seat'] &&
+        objects(m['actions'])
+            .any((a) => a['card'] != null && a['id'] == play.action);
+  }
+
+  void play(_CardPlay data) {
+    if (!canPlay(data)) return;
+    playCardSound();
+    widget.move(data.action);
+  }
+
   void details(Json m) {
     showDialog<void>(
       context: context,
@@ -83,7 +111,7 @@ class _PlayArenaState extends State<PlayArena> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(c),
+            onPressed: withClick(() => Navigator.pop(c)),
             child: const Text('Back to table'),
           ),
         ],
@@ -148,7 +176,7 @@ class _PlayArenaState extends State<PlayArena> {
                     ),
                     if (r['solo'] != true)
                       TextButton(
-                        onPressed: () => widget.copy(r['code']),
+                        onPressed: withClick(() => widget.copy(r['code'])),
                         child: Text(
                           r['code'],
                           style: const TextStyle(
@@ -159,6 +187,7 @@ class _PlayArenaState extends State<PlayArena> {
                           ),
                         ),
                       ),
+                    const SoundEffectsButton(color: Colors.white),
                     if (widget.hasMusic)
                       _IconControl(
                         musicLabel,
@@ -213,6 +242,54 @@ class _PlayArenaState extends State<PlayArena> {
                           ? widget.sit
                           : null,
                     ),
+                    if (m != null &&
+                        !over &&
+                        m['turn'] == me &&
+                        draggedCard != null)
+                      FractionallySizedBox(
+                        widthFactor: .84,
+                        heightFactor: .84,
+                        child: DragTarget<_CardPlay>(
+                          key: const ValueKey('table-drop'),
+                          onWillAcceptWithDetails: (details) =>
+                              canPlay(details.data),
+                          onAcceptWithDetails: (details) => play(details.data),
+                          builder: (context, hovering, rejected) {
+                            return DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(1000),
+                                border: Border.all(
+                                  color: hovering.isEmpty
+                                      ? const Color(0xbbfff0be)
+                                      : tableGold,
+                                  width: 3,
+                                ),
+                                color: const Color(0x22182534),
+                              ),
+                              child: Align(
+                                alignment: const Alignment(-.65, .52),
+                                child: _Tag(
+                                  hovering.isEmpty
+                                      ? 'Drag onto the felt'
+                                      : 'Release card',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    if (m != null && !over && m['turn'] == me)
+                      Offstage(
+                        offstage: draggedCard != null,
+                        child: IgnorePointer(
+                          child: Align(
+                            alignment: const Alignment(0, -.40),
+                            child: _TurnNotice(
+                              key: ValueKey((r['deal'], r['turnDeadline'])),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -229,7 +306,11 @@ class _PlayArenaState extends State<PlayArena> {
                   deadline: m['turn'] == me ? r['localDeadline'] : null,
                   durationMs: r['turnDurationMs'] ?? 20000,
                   onSort: () => setState(() => byRank = !byRank),
-                  onMove: widget.move,
+                  onPlay: play,
+                  revision: r['revision'] as int,
+                  sideways: widget.sideways,
+                  draggedCard: draggedCard,
+                  onDrag: dragging,
                   height: (h * (compact ? .24 : .195))
                       .clamp(74.0, 154.0)
                       .toDouble(),
@@ -420,6 +501,11 @@ class _PlayArenaState extends State<PlayArena> {
                               a['label'],
                               () => widget.move(a['id']),
                               primary: i == 0,
+                              cardCue: const {
+                                'look',
+                                'stock',
+                                'open',
+                              }.contains(a['id']),
                             ),
                           ),
                       ],
@@ -442,7 +528,11 @@ class _Hand extends StatelessWidget {
   final int? deadline;
   final int durationMs;
   final VoidCallback onSort;
-  final ValueChanged<String> onMove;
+  final ValueChanged<_CardPlay> onPlay;
+  final int revision;
+  final bool sideways;
+  final String? draggedCard;
+  final ValueChanged<String?> onDrag;
   const _Hand({
     required this.m,
     required this.me,
@@ -451,7 +541,11 @@ class _Hand extends StatelessWidget {
     required this.deadline,
     required this.durationMs,
     required this.onSort,
-    required this.onMove,
+    required this.onPlay,
+    required this.revision,
+    required this.sideways,
+    required this.draggedCard,
+    required this.onDrag,
   });
   @override
   Widget build(BuildContext context) {
@@ -477,7 +571,7 @@ class _Hand extends StatelessWidget {
               children: [
                 SeatPortrait(
                   index: me,
-                  size: (height * .45).clamp(30, 53).toDouble(),
+                  size: (height * .60).clamp(38, 77).toDouble(),
                   highlight: m['turn'] == me,
                   deadline: deadline,
                   durationMs: durationMs,
@@ -545,8 +639,9 @@ class _Hand extends StatelessWidget {
                                     child: PlayingCard(
                                       card,
                                       dim:
-                                          playable.isNotEmpty &&
-                                          !playable.containsKey(card),
+                                          draggedCard == card ||
+                                          (playable.isNotEmpty &&
+                                              !playable.containsKey(card)),
                                     ),
                                   ),
                                 ),
@@ -558,18 +653,53 @@ class _Hand extends StatelessWidget {
                               top: 0,
                               bottom: 0,
                               width: i == cards.length - 1 ? cw : step,
-                              child: Semantics(
-                                label: PlayingCard.name(card),
-                                button: playable.containsKey(card),
-                                child: Material(
-                                  type: MaterialType.transparency,
-                                  child: InkWell(
-                                    onTap: playable[card] == null
-                                        ? null
-                                        : () => onMove(playable[card]!),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                ),
+                              child: Builder(
+                                builder: (context) {
+                                  final action = playable[card];
+                                  final data = (
+                                    revision: revision,
+                                    action: action ?? '',
+                                  );
+                                  final hit = Semantics(
+                                    label: PlayingCard.name(card),
+                                    button: action != null,
+                                    child: Material(
+                                      type: MaterialType.transparency,
+                                      child: InkWell(
+                                        onTap: action == null
+                                            ? null
+                                            : () => onPlay(data),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                    ),
+                                  );
+                                  if (action == null) return hit;
+                                  return Draggable<_CardPlay>(
+                                    data: data,
+                                    maxSimultaneousDrags: 1,
+                                    affinity: sideways
+                                        ? Axis.horizontal
+                                        : Axis.vertical,
+                                    dragAnchorStrategy:
+                                        pointerDragAnchorStrategy,
+                                    onDragStarted: () => onDrag(card),
+                                    onDragEnd: (_) => onDrag(null),
+                                    feedback: FractionalTranslation(
+                                      translation: const Offset(-.5, -.68),
+                                      child: RotatedBox(
+                                        quarterTurns: sideways ? 1 : 0,
+                                        child: SizedBox(
+                                          width: cw,
+                                          height: ch,
+                                          child: FittedBox(
+                                            child: PlayingCard(card),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    child: hit,
+                                  );
+                                },
                               ),
                             ),
                         ],
@@ -588,6 +718,54 @@ class _Hand extends StatelessWidget {
             ),
           const SizedBox(width: 5),
         ],
+      ),
+    );
+  }
+}
+
+/// Brief, non-blocking feedback for the start of a local turn.
+class _TurnNotice extends StatelessWidget {
+  const _TurnNotice({super.key});
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return const SizedBox.shrink();
+    return ExcludeSemantics(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 1100),
+        builder: (_, t, child) {
+          if (t == 1) return const SizedBox.shrink();
+          final opacity = (t < .16 ? t / .16 : (1 - t) / .23).clamp(0.0, 1.0);
+          return Opacity(
+            opacity: opacity,
+            child: Transform.translate(
+              offset: Offset(0, (1 - opacity) * 5),
+              child: child,
+            ),
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+          decoration: BoxDecoration(
+            color: const Color(0xff342b53),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: tableGold, width: 1.5),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.touch_app_rounded, size: 17, color: tableGold),
+              SizedBox(width: 6),
+              Text(
+                'Your turn',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -626,7 +804,7 @@ class _IconControl extends StatelessWidget {
     message: label,
     excludeFromSemantics: true,
     child: IconButton(
-      onPressed: onTap,
+      onPressed: withClick(onTap),
       icon: Icon(
         icon,
         semanticLabel: label,
@@ -640,11 +818,21 @@ class _IconControl extends StatelessWidget {
 class _MoveButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
-  final bool primary;
-  const _MoveButton(this.label, this.onTap, {this.primary = false});
+  final bool primary, cardCue;
+  const _MoveButton(
+    this.label,
+    this.onTap, {
+    this.primary = false,
+    this.cardCue = false,
+  });
   @override
   Widget build(BuildContext context) => FilledButton(
-    onPressed: onTap,
+    onPressed: cardCue
+        ? () {
+            playCardSound();
+            onTap();
+          }
+        : withClick(onTap),
     style: FilledButton.styleFrom(
       foregroundColor: primary ? tableInk : Colors.white,
       backgroundColor: primary ? tableGold : const Color(0xff146b89),
