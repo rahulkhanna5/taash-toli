@@ -177,7 +177,7 @@ class _PlayArenaState extends State<PlayArena> {
                         ],
                       ),
                     ),
-                    if (r['solo'] != true)
+                    if (r['solo'] != true && r['quick'] != true)
                       TextButton(
                         onPressed: withClick(() => widget.copy(r['code'])),
                         child: Text(
@@ -282,7 +282,7 @@ class _PlayArenaState extends State<PlayArena> {
                           },
                         ),
                       ),
-                    if (m != null && !over && m['turn'] == me)
+                    if (m != null && !over && m['turn'] == me && m['thulla'] == null)
                       Offstage(
                         offstage: draggedCard != null,
                         child: IgnorePointer(
@@ -328,6 +328,19 @@ class _PlayArenaState extends State<PlayArena> {
   }
 
   Widget _waiting(Json r, bool compact) {
+    if (r['quick'] == true) {
+      final joined = objects(r['members']).length;
+      return Semantics(liveRegion: true, child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(children: [
+          const Icon(Icons.groups_rounded, color: tableGold),
+          const SizedBox(width: 10),
+          Expanded(child: Text('Finding players · $joined of 4 seated',
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
+          _MoveButton('Leave queue', widget.leave),
+        ]),
+      ));
+    }
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 4 : 10),
       child: Row(

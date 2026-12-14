@@ -221,7 +221,7 @@ async function checkDeal(slug, live = false) {
       const action = choose(turn.match.actions);
       const label = action.card ? cardName(action.card) : action.label;
       stage = `seat ${who + 1} plays ${label} on move ${moves + 1}`;
-      const drag = slug === "court-piece" && action.card && !dragged.has(who);
+      const drag = ["court-piece", "pabi"].includes(slug) && action.card && !dragged.has(who);
       const result = await submit(
         current.page,
         roomPath + "/move",
@@ -237,7 +237,7 @@ async function checkDeal(slug, live = false) {
     assert.ok(final?.match.result?.title, "Deal did not finish");
     assert.notEqual(final.match.result.title, "Deal interrupted");
     assert.ok(moves > 0);
-    if (slug === "court-piece") assert.equal(dragged.size, players.length);
+    if (["court-piece", "pabi"].includes(slug)) assert.equal(dragged.size, players.length);
     stage = "confirm displayed result";
     await page
       .getByText(final.match.handCaption, { exact: true })
@@ -291,13 +291,46 @@ async function checkDeal(slug, live = false) {
     await Promise.all(contexts.map((ctx) => ctx.close()));
   }
 }
+async function checkQuickMatch() {
+  const contexts = [];
+  const players = [];
+  try {
+    for (let i = 0; i < 4; i++) {
+      const context = await browser.newContext({ viewport: {width: 844, height: 390} });
+      contexts.push(context);
+      const page = await context.newPage();
+      await page.goto(origin + "/?game=thulla");
+      const joined = await submit(page, "/api/rooms", button(page, "Quick match"));
+      players.push({page, code: joined.room.code, token: joined.token});
+      if (i < 3) await page.getByText(`Finding players · ${i + 1} of 4 seated`).waitFor();
+    }
+    assert.equal(new Set(players.map((p) => p.code)).size, 1);
+    const views = await Promise.all(players.map(read));
+    const who = views[0].match.turn;
+    assert.ok(views.every((v) => v.match.players.length === 4 && !v.voiceAvailable));
+    for (const p of players) await button(p.page, "Sort by rank").waitFor();
+    const opener = players[who];
+    await submit(opener.page, "/api/rooms/" + opener.code + "/move",
+      button(opener.page, "A of spades").first(), true);
+    const updated = await Promise.all(players.map(read));
+    assert.ok(updated.every((r) => r.match.thulla.led === "S" && r.match.thulla.highSeat === who));
+    const peer = players[(who + 1) % 4];
+    await peer.page.reload();
+    await peer.page.getByText(/SPADES.*High:/).first().waitFor();
+    console.log("PASS Thulla quick match (four mobile browsers, live deal, drag and reconnect)");
+  } finally {
+    await Promise.all(contexts.map((c) => c.close()));
+  }
+}
 try {
   const args = process.argv.slice(2);
   const live = args.includes("--live");
-  const selected = args.filter((item) => item !== "--live");
+  const quick = args.includes("--quick");
+  if (quick) await checkQuickMatch();
+  const selected = args.filter((item) => !item.startsWith("--"));
   const pending = selected.length
     ? [...selected]
-    : ["poker", ...Object.keys(games).filter((k) => k !== "poker")];
+    : quick ? [] : ["poker", ...Object.keys(games).filter((k) => k !== "poker")];
   const failures = [];
   async function worker() {
     while (pending.length) {

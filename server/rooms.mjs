@@ -38,6 +38,7 @@ export function roomService({
       token: randomBytes(24).toString("base64url"),
       name: names[seat],
       seat,
+      lastSeen: now(),
     };
   }
   function code() {
@@ -71,8 +72,9 @@ export function roomService({
       seat,
       host: r.host === user.token,
       solo: r.solo,
-      voiceAvailable: !r.solo,
-      capacity: g.max,
+      quick: r.quick,
+      voiceAvailable: !r.solo && !r.quick,
+      capacity: r.quick ? 4 : g.max,
       team: !!g.team,
       deal: r.deal,
       members: members(r).map((m) => ({
@@ -89,7 +91,7 @@ export function roomService({
   function launch(r) {
     const g = games[r.slug],
       taken = members(r),
-      count = Math.max(g.min, ...taken.map((m) => m.seat + 1));
+      count = Math.max(r.quick || (r.solo && r.slug === "pabi") ? 4 : g.min, ...taken.map((m) => m.seat + 1));
     const labels = Array.from(
       { length: count },
       (_, i) => r.members[i]?.name || names[i] + " Bot",
@@ -183,7 +185,15 @@ export function roomService({
       fail(404, "This room has closed or the code is incorrect.")
     );
   }
-  function create(slug, solo = false) {
+  function create(slug, solo = false, quick = false) {
+    if (quick) {
+      if (solo || slug !== "pabi") fail(400, "Quick match is a four-player Thulla table.");
+      for (const r of rooms.values()) {
+        if (!r.quick || r.match) continue;
+        pruneQueue(r);
+        if (rooms.has(r.code)) return addSeat(r);
+      }
+    }
     if (!Object.hasOwn(games, slug))
       fail(400, "Choose a game from the library.");
     if (rooms.size >= 1000)
@@ -195,6 +205,7 @@ export function roomService({
         members: [m],
         host: m.token,
         solo,
+        quick,
         deal: 0,
         match: null,
         revision: 1,
@@ -207,11 +218,15 @@ export function roomService({
     return credentials(r, m);
   }
   function join(id) {
-    const r = getRoom(id),
-      g = games[r.slug];
+    const r = getRoom(id);
+    if (r.quick) fail(409, "Use Quick match to join a public table.");
     if (r.solo || r.match)
       fail(409, "This deal has started. Join a new room to play together.");
-    const seat = Array.from({ length: g.max }, (_, i) => i).find(
+    return addSeat(r);
+  }
+  function addSeat(r) {
+    const capacity = r.quick ? 4 : games[r.slug].max;
+    const seat = Array.from({ length: capacity }, (_, i) => i).find(
       (i) => !r.members[i],
     );
     if (seat === undefined) fail(409, "This table is full.");
@@ -219,6 +234,10 @@ export function roomService({
     if (members(r).some((u) => u.name === m.name))
       m.name = names.find((name) => !members(r).some((u) => u.name === name));
     r.members[seat] = m;
+    if (r.quick && members(r).length === capacity) {
+      launch(r);
+      schedule(r);
+    }
     changed(r);
     r.active = now();
     return credentials(r, m);
@@ -226,7 +245,7 @@ export function roomService({
   function auth(r, token) {
     const m = members(r).find((m) => m.token === token);
     if (!m) fail(403, "This seat is no longer available.");
-    r.active = now();
+    r.active = m.lastSeen = now();
     return m;
   }
   function read(id, token) {
@@ -253,6 +272,8 @@ export function roomService({
     if (body.revision !== r.revision)
       fail(409, "The table has changed. Check the current turn.");
     if (command === "start" || command === "again") {
+      if (r.quick && command === "start")
+        fail(409, "Quick match starts when four players join.");
       if (r.host !== token) fail(403, "Only the host can deal.");
       if (
         (command === "start" && r.match) ||
@@ -287,16 +308,29 @@ export function roomService({
     changed(r);
     return view(r, m);
   }
+  function pruneQueue(r) {
+    const stale = members(r).filter((m) => now() - m.lastSeen > 30_000);
+    if (!stale.length) return;
+    for (const member of stale) r.members[member.seat] = null;
+    const remaining = members(r);
+    if (!remaining.length) remove(r);
+    else {
+      if (!remaining.some((m) => m.token === r.host)) r.host = remaining[0].token;
+      changed(r);
+    }
+  }
   const sweep = setInterval(() => {
-    for (const r of rooms.values())
-      if (now() - r.active > 2 * 60 * 60 * 1000) remove(r);
+    for (const r of rooms.values()) {
+      if (r.quick && !r.match) pruneQueue(r);
+      else if (now() - r.active > 2 * 60 * 60 * 1000) remove(r);
+    }
   }, 60_000);
   sweep.unref();
   return {
     openVoice(id, token, disconnect) {
       const room = getRoom(id);
       const member = auth(room, token);
-      if (room.solo || member.disconnectVoice)
+      if (room.solo || room.quick || member.disconnectVoice)
         fail(409, "Voice needs an available seat in a private room.");
       member.disconnectVoice = disconnect;
       return {

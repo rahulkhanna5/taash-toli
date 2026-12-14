@@ -39,12 +39,12 @@ const games = [
     'Look at your two private cards. When shared cards appear, look for pairs, runs, or five cards of one suit.',
   ),
   CardGame(
-    'Pabi',
+    'Thulla',
     'pabi',
     '3–8',
-    'Bhabhi Pabhi Papi Getaway Thulla',
-    'Get all your cards off the table before you are the last player holding cards.',
-    'The ace of spades opens the game. Follow the suit that was led whenever you can.',
+    'Bhabhi Bhabi Pabi Pabhi Papi Get Away Getaway',
+    'Empty your hand before everyone else. If you run out of the lead suit, give someone a thulla.',
+    'Also called Bhabhi or Pabi. The ace of spades opens, and the highest card in the lead suit risks picking up the pile.',
   ),
   CardGame(
     'Dehla Pakad',

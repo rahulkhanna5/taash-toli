@@ -191,3 +191,70 @@ test("finished deals include each seat’s cards even after they have been playe
       );
   }
 });
+
+test("Thulla opens with the spade ace, enforces suit, and cuts even on trick one", () => {
+  const s = createMatch("pabi", seats(4));
+  s.turn = 0;
+  s.hands = [["AS", "2H"], ["2S", "9D"], ["KC", "3H"], ["8H", "4C"]];
+  assert.deepEqual(options(s).map((o) => o.card), ["AS"]);
+  move(s, "card:AS");
+  assert.throws(() => move(s, "card:9D"));
+  move(s, "card:2S");
+  assert.match(publicMatch(s, 2).prompt, /give Seat 1 a thulla/i);
+  assert.doesNotMatch(publicMatch(s, 3).prompt, /give Seat 1/i);
+  assert.equal(publicMatch(s, 2).thulla.highSeat, 0);
+  move(s, "card:KC");
+  assert.equal(s.turn, 0);
+  assert.deepEqual(s.hands[0], ["2H", "AS", "2S", "KC"]);
+  assert.deepEqual(publicMatch(s, 3).thulla.last, {
+    number: 1, suit: "S", count: 3, kind: "pickup", from: 2, to: 0,
+  });
+});
+
+test("safe players finish in play order and the next-highest eligible card leads", () => {
+  const s = createMatch("pabi", seats(5));
+  s.turn = 3;
+  s.hands = [["KS", "AC"], ["3S", "AD"], ["5S", "JD"], ["AS"], ["QS"]];
+  for (const card of ["AS", "QS", "KS", "3S", "5S"]) move(s, "card:" + card);
+  assert.deepEqual(s.out, [3, 4]);
+  assert.equal(s.turn, 0);
+  assert.equal(s.over, false);
+  assert.equal(s.lastTrick.kind, "clear");
+  assert.equal(s.waste.length, 5);
+});
+
+test("a final high card draws a private random card and leads it in the duel", () => {
+  const s = createMatch("pabi", seats(3));
+  s.opening = false;
+  s.turn = 1;
+  s.out = [0];
+  s.hands = [[], ["KH"], ["2H", "4D", "JS"]];
+  move(s, "card:KH");
+  move(s, "card:2H");
+  assert.equal(s.over, false);
+  assert.equal(s.turn, 1);
+  assert.equal(s.hands[1].length, 1);
+  assert.ok(["4D", "JS"].includes(s.hands[1][0]));
+  assert.equal(s.hands[2].length, 1);
+  assert.equal(s.lastTrick.kind, "draw");
+  assert.deepEqual(options(s).map((o) => o.card), s.hands[1]);
+  const view = publicMatch(s, 0);
+  assert.ok(!JSON.stringify(view).includes('"4D"') && !JSON.stringify(view).includes('"JS"'));
+  assert.deepEqual(view.actions, []);
+});
+
+test("when both duelists play their last card the lower one escapes", () => {
+  for (const first of ["3H", "AH"]) {
+    const s = createMatch("pabi", seats(3));
+    s.opening = false;
+    s.turn = 0;
+    s.hands = [[first], ["5H"], []];
+    s.out = [2];
+    move(s, "card:" + first);
+    move(s, "card:5H");
+    const loser = first === "AH" ? 0 : 1;
+    assert.ok(s.over);
+    assert.deepEqual(s.result.winners, [2, 1 - loser]);
+    assert.equal(s.hands[loser].length, 2);
+  }
+});

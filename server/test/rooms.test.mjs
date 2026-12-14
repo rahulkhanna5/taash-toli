@@ -285,3 +285,37 @@ test("a bot receives three seconds per decision and plays once at its deadline",
   assert.equal(after.match.table.length, 2);
   assert.equal(after.turnDeadline, clock + 3000);
 });
+
+test("four public Thulla seats auto-deal, reconnect and stay separate from private rooms", (t) => {
+  const rooms = roomService();
+  t.after(rooms.close);
+  const quick = () => rooms.create("pabi", false, true);
+  const h = quick(), code = h.room.code;
+  assert.equal(rooms.create("pabi", true).room.match.players.length, 4);
+  const privateTable = rooms.create("pabi");
+  assert.notEqual(privateTable.room.code, code);
+  assert.ok(privateTable.room.voiceAvailable);
+  assert.throws(() => rooms.join(code));
+  assert.throws(() => rooms.update(code, h.token, "start", {revision: h.room.revision}));
+  assert.throws(() => rooms.openVoice(code, h.token, () => {}));
+  const a = quick(), b = quick();
+  assert.equal(b.room.match, null);
+  rooms.update(code, a.token, "leave", {});
+  const c = quick(), d = quick();
+  const seats = [h, b, c, d].map((member) => rooms.read(code, member.token));
+  assert.deepEqual(new Set(seats.map((s) => s.seat)), new Set([0, 1, 2, 3]));
+  assert.equal(new Set(seats.flatMap((s) => s.match.hand)).size, 52);
+  assert.ok(seats.every((s) => s.members.length === 4 && s.match.hand.length === 13 && !s.voiceAvailable));
+  assert.notEqual(quick().room.code, code);
+});
+
+test("an abandoned quick-match seat expires before another player is paired", (t) => {
+  let clock = 1000;
+  const rooms = roomService({now: () => clock});
+  t.after(rooms.close);
+  const first = rooms.create("pabi", false, true);
+  clock += 31_000;
+  const next = rooms.create("pabi", false, true);
+  assert.notEqual(first.room.code, next.room.code);
+  assert.equal(next.room.members.length, 1);
+});

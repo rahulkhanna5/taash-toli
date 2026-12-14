@@ -12,7 +12,7 @@ import {
   showdownMove,
   showdownBot,
 } from "./showdown.mjs";
-import { startPabi, pabiOptions, pabiMove, pabiBot } from "./pabi.mjs";
+import { startPabi, pabiOptions, pabiMove, pabiBot, thullaView } from "./pabi.mjs";
 import { startRummy, rummyOptions, rummyMove, rummyBot } from "./rummy.mjs";
 import { startSeep, seepOptions, seepMove, seepBot } from "./seep.mjs";
 
@@ -37,11 +37,11 @@ export const games = {
     engine: showdown,
   },
   pabi: {
-    name: "Pabi",
+    name: "Thulla",
     min: 3,
     max: 8,
     rules:
-      "Ace of spades opens. Follow suit. After the opening trick an off-suit card makes the highest led-suit player pick up. Empty hands leave, including the leader. Last holding cards loses. Three identical positions draw.",
+      "The ace of spades opens. Follow the lead suit if you have it. An off-suit card stops play and the highest player still in that suit takes the pile. Otherwise the highest eligible player leads. With three or more players, your last card makes you safe immediately. In the final duel, finishing high means drawing a random card from your opponent to lead. If both play their last card, the lower card escapes. The last player holding cards loses. Three repeated positions draw.",
     engine: [startPabi, pabiOptions, pabiMove, pabiBot],
   },
   "dehla-pakad": {
@@ -151,7 +151,7 @@ export function publicMatch(s, seat) {
           ? "Net " + s.net[i] + " points"
           : s.paid[i] + " in pot";
     if (s.wins) return trickStatus(s, i);
-    if (s.slug === "pabi" && s.out.includes(i)) return "Out";
+    if (s.slug === "pabi" && s.out.includes(i)) return "Safe";
     return "";
   }
   return {
@@ -159,6 +159,7 @@ export function publicMatch(s, seat) {
     phase: s.phase,
     dealer: s.dealer,
     prompt: s.prompt,
+    ...(s.slug === "pabi" ? thullaView(s, seat) : {}),
     turn: s.turn,
     hand: blind ? [] : s.hands[seat],
     blind: !!blind,

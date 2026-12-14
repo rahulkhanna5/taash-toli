@@ -72,7 +72,7 @@ export function createServer(config = {}) {
         const data = method === "POST" ? await body(req) : {};
         const token = (req.headers.authorization || "").replace(/^Bearer /, "");
         if (method === "POST" && !id)
-          return json(res, 201, rooms.create(data.game, data.solo === true));
+          return json(res, 201, rooms.create(data.game, data.solo === true, data.mode === "quick"));
         if (method === "POST" && cmd === "join")
           return json(res, 200, rooms.join(id));
         if (method === "GET" && id && !cmd) {

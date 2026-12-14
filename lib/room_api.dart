@@ -95,6 +95,8 @@ class RoomApi {
 
   static Future<TableConnection> create(String game, {bool solo = false}) =>
       _connect('', {'game': game, 'solo': solo});
+  static Future<TableConnection> quickThulla() =>
+      _connect('', {'game': 'pabi', 'mode': 'quick'});
   static Future<TableConnection> join(String code) =>
       _connect('/' + Uri.encodeComponent(code) + '/join', {});
   static Future<TableConnection> resume(Seat s) async =>

@@ -170,7 +170,7 @@ class _LiveTableState extends State<LiveTable> {
         builder: (c) => AlertDialog(
           title: const Text('Leave the table?'),
           content: Text(
-            r['solo'] == true ? 'This solo deal will end.' : 'A computer player will cover your seat if the deal is in progress.',
+            r['quick'] == true && r['match'] == null ? 'Your spot in the quick match queue will open up.' : r['solo'] == true ? 'This solo deal will end.' : 'A computer player will cover your seat if the deal is in progress.',
           ),
           actions: [
             TextButton(

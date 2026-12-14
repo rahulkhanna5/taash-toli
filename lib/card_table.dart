@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'game_sound.dart';
 
 import 'playing_card.dart';
+import 'thulla_board.dart';
 import 'final_hands.dart';
 import 'room_api.dart';
 
@@ -29,6 +30,7 @@ class CardTable extends StatelessWidget {
     final n = m == null ? room['capacity'] as int : players.length;
     final winners = (m?['result']?['winners'] as List?) ?? const [];
     final color = switch (room['game']) {
+      'pabi' => const Color(0xff247458),
       'poker' || 'twenty-nine' => const Color(0xff365d91),
       'seep' || 'indian-rummy' => const Color(0xff277b80),
       'teen-patti' || 'teen-do-panch' => const Color(0xff795571),
@@ -73,7 +75,9 @@ class CardTable extends StatelessWidget {
               top: topBand,
               bottom: dockLocal ? 4 : seatH * .85,
               width: boardW,
-              child: _Board(
+              child: m?['thulla'] is Json ? ThullaBoard(
+                state: m!['thulla'], cards: objects(m['table']), players: players, me: me,
+              ) : _Board(
                 key: ValueKey(room['deal']),
                 cards: objects(m?['table']),
                 phase: m == null
@@ -162,7 +166,7 @@ class CardTable extends StatelessWidget {
                                     child: FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: Text(
-                                        i == me
+                                        person?['status'] == 'Safe' ? '✓ ${i == me ? 'You' : label} · Safe' : i == me
                                             ? 'You · ${label.split(' ').first}'
                                             : label,
                                         style: TextStyle(

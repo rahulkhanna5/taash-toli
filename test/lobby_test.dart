@@ -35,10 +35,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Bhabhi');
     await tester.pumpAndSettle();
-    expect(find.text('Pabi'), findsOneWidget);
+    expect(find.text('Thulla'), findsOneWidget);
     expect(find.text('Poker'), findsNothing);
-    await tester.tap(find.text('Pabi'));
+    await tester.tap(find.text('Thulla'));
     await tester.pumpAndSettle();
+    expect(find.text('Quick match'), findsOneWidget);
     expect(find.text('Play solo'), findsOneWidget);
     expect(find.text('Create a room'), findsWidgets);
     expect(tester.takeException(), isNull);

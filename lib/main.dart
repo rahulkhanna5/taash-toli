@@ -78,6 +78,10 @@ class _LobbyState extends State<Lobby> {
         openTable(context, () => RoomApi.resume(seat), restoring: seat);
       } else if (invite != null && RegExp(r'^[A-Z]{6}$').hasMatch(invite)) {
         showJoinRoom(context, initial: invite);
+      } else if (invite == null) {
+        final gameName = Uri.base.queryParameters['game']?.trim().toLowerCase();
+        final game = games.where((g) => g.slug == gameName || g.name.toLowerCase() == gameName).firstOrNull;
+        if (game != null) showGame(context, game);
       }
     });
   }

@@ -152,6 +152,13 @@ Future<void> showGame(BuildContext context, CardGame game) async {
             ),
           ),
         const SizedBox(height: 12),
+        if (game.slug == 'pabi') ...[
+          LobbyButton(
+            'Quick match', Icons.groups_rounded, () => Navigator.pop(c, 'quick'),
+            tight: short, fill: const Color(0xff235a49), foreground: Colors.white,
+          ),
+          const SizedBox(height: 6),
+        ],
         LobbyButton(
           'Play solo',
           Icons.play_arrow_rounded,
@@ -188,6 +195,7 @@ Future<void> showGame(BuildContext context, CardGame game) async {
     );
   });
   if (!context.mounted) return;
+  if (action == 'quick') openTable(context, RoomApi.quickThulla);
   if (action == 'solo')
     openTable(context, () => RoomApi.create(game.slug, solo: true));
   if (action == 'room') openTable(context, () => RoomApi.create(game.slug));

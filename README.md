@@ -8,7 +8,9 @@ A shrinking ring around the active portrait counts down 20 seconds for a human p
 
 Teen Patti seats show **Blind**, **Seen** or **Folded**. Looking lets you see your own cards. Folding lets you watch the rest of the deal. At the end, every Teen Patti and Poker hand is shown face up on the felt, including folded hands. Rummy shows final hands. Games where cards leave the hand during play show each seat’s dealt cards.
 
-The library includes Teen Patti, Poker (Texas Hold’em), Pabi (Bhabhi), Dehla Pakad, Call Break, Indian Rummy, Twenty-Nine, Seep, Court Piece and Teen Do Panch. Each match lasts one deal and uses points. Open **Rules** at a table to see its house rules, including bidding, trump, scoring and tie-breakers.
+The library includes Teen Patti, Poker (Texas Hold’em), Thulla (Bhabhi or Pabi), Dehla Pakad, Call Break, Indian Rummy, Twenty-Nine, Seep, Court Piece and Teen Do Panch. Each match lasts one deal and uses points. Open **Rules** at a table to see its house rules, including bidding, trump, scoring and tie-breakers.
+
+Thulla has four-seat solo practice, private rooms and a four-person public quick match. The public table deals when all four players arrive. A private room also supports table voice. The Thulla table shows the led suit, the highest eligible card and where a cut sends the pile. Its final two-player draw follows [Sirra Games’ published Thulla rules](https://www.sirragames.com/games/thulla-masters/how-to-play).
 
 ## Run the complete build
 
